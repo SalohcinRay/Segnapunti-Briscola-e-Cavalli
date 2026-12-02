@@ -1,0 +1,20 @@
+{
+  "name": "Segnapunti — Briscola a 5 & Cavalli",
+  "short_name": "Segnapunti",
+  "description": "Segnapunti offline per Briscola a 5 e Cavalli",
+  "lang": "it",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#d4d0c8",
+  "theme_color": "#d4d0c8",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any 192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

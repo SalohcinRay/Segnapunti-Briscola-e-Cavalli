@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#d4d0c8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Segnapunti">
+  <title>Segnapunti — Briscola a 5 & Cavalli</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Menu principale (barra sottile in alto, sempre attiva) -->
+    <header id="top-bar" class="top-bar" role="navigation" aria-label="Menu principale">
+      <button type="button" id="nav-giocatori" class="menu-btn">Giocatori</button>
+      <button type="button" id="nav-gestione" class="menu-btn">Gestione</button>
+      <button type="button" id="nav-opzioni" class="menu-btn">Opzioni</button>
+      <button type="button" id="nav-action" class="menu-btn menu-btn-right">Inizia</button>
+    </header>
+
+    <!-- Area centrale scorrevole -->
+    <main id="main-area" class="main-area"></main>
+
+    <!-- Barra dei giochi (in basso, scompare solo in Giocatori) -->
+    <footer id="bottom-bar" class="bottom-bar" role="navigation" aria-label="Barra dei giochi">
+      <button type="button" id="tab-briscola" class="game-tab-btn active">
+        <div class="game-tab-art" id="art-briscola"></div>
+        <span class="game-tab-label">Briscola a 5</span>
+      </button>
+      <button type="button" id="tab-cavalli" class="game-tab-btn">
+        <div class="game-tab-art" id="art-cavalli"></div>
+        <span class="game-tab-label">Cavalli</span>
+      </button>
+    </footer>
+
+    <!-- Messaggio flash (senza finestra né sfondo, non blocca l'interazione) -->
+    <div id="flash-msg" class="flash-msg" aria-live="polite"></div>
+
+    <!-- Popup modale -->
+    <div id="modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="modal-window">
+        <div id="modal-title" class="modal-titlebar">Avviso</div>
+        <div id="modal-body" class="modal-body"></div>
+        <div id="modal-actions" class="modal-actions"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./cards.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
