@@ -7,7 +7,7 @@ const URL_APPS_SCRIPT = "";
 /* ==========================================================================
  * VERSIONE APP E ATTIVAZIONE PROGRESSIVA TAPPE
  * ========================================================================== */
-const APP_VERSION = "1.0.2 (Tappa 1 finestra)";
+const APP_VERSION = "1.0.3 (Tappa 1 finestra)";
 const SCHEMA_VERSION = 1;
 
 const FEATURES = {
@@ -1248,7 +1248,19 @@ function bindNavigationEvents() {
 async function registerServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
   try {
-    await navigator.serviceWorker.register("./sw.js");
+    // updateViaCache: "none" obbliga il telefono a scaricare sw.js fresco da GitHub ogni volta
+    const reg = await navigator.serviceWorker.register("./sw.js", {
+      updateViaCache: "none"
+    });
+    reg.update();
+
+    // Appena entra in funzione un nuovo Service Worker, ricarica da solo la schermata
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
   } catch (err) {
     console.warn("Registrazione Service Worker non riuscita:", err);
   }

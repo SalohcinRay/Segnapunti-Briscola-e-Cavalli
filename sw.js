@@ -1,4 +1,4 @@
-const CACHE_NAME = "segnapunti-cache-v1.0.2-tappa1";
+const CACHE_NAME = "segnapunti-cache-v1.0.3-tappa1";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -22,10 +22,20 @@ const OPTIONAL_IMAGES = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      await cache.addAll(CORE_ASSETS);
-      // Precarica le immagini personalizzate già presenti senza fallire se qualcuna manca ancora
+      // cache: "reload" ignora la cache HTTP del browser durante l'installazione
       await Promise.all(
-        OPTIONAL_IMAGES.map((url) => cache.add(url).catch(() => null))
+        CORE_ASSETS.map((url) =>
+          fetch(url, { cache: "reload" }).then((res) => {
+            if (res.ok) return cache.put(url, res);
+          })
+        )
+      );
+      await Promise.all(
+        OPTIONAL_IMAGES.map((url) =>
+          fetch(url, { cache: "reload" })
+            .then((res) => (res.ok ? cache.put(url, res) : null))
+            .catch(() => null)
+        )
       );
     })
   );
@@ -57,16 +67,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Strategia Network-First: se online scarica sempre l'ultima versione da GitHub
+  // (ignorando la vecchia cache) e la salva per l'uso offline; se offline usa la cache.
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((networkResp) => {
+    fetch(req, { cache: "no-cache" })
+      .then((networkResp) => {
         if (networkResp && networkResp.status === 200 && url.origin === self.location.origin) {
           const clone = networkResp.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
         }
         return networkResp;
-      });
-    })
+      })
+      .catch(() => caches.match(req))
   );
 });
