@@ -7,7 +7,7 @@ const URL_APPS_SCRIPT = "";
 /* ==========================================================================
  * VERSIONE APP E ATTIVAZIONE PROGRESSIVA TAPPE
  * ========================================================================== */
-const APP_VERSION = "1.0.1 (Tappa 1 rev)";
+const APP_VERSION = "1.0.2 (Tappa 1 finestra)";
 const SCHEMA_VERSION = 1;
 
 const FEATURES = {

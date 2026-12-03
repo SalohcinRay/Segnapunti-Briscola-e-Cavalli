@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#d4d0c8">
+  <meta name="theme-color" content="#0a246a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Segnapunti">
@@ -14,7 +14,12 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <div id="app">
+  <div id="app" class="app-window">
+    <!-- Barra blu del titolo della finestra Windows -->
+    <div id="window-titlebar" class="window-titlebar">
+      <span class="window-title-text">Segnapunti</span>
+    </div>
+
     <!-- Menu principale (barra sottile in alto, sempre attiva) -->
     <header id="top-bar" class="top-bar" role="navigation" aria-label="Menu principale">
       <button type="button" id="nav-giocatori" class="menu-btn">Giocatori</button>
