@@ -1,41 +1,35 @@
-/*
- * Gestione immagini carte e icone Barra dei giochi.
- * Cerca prima le immagini personalizzate dell'utente in ./img/<nome>.png
- * (con tentativo automatico .jpg e .jpeg); se il file non è ancora presente,
- * mostra automaticamente il disegno vettoriale SVG di riserva.
- */
 (function () {
   function escapeHtml(str) {
-    return String(str || '')
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>')
-      .replace(/"/g, '"');
+    return String(str || "")
+      .replace(/&/g, "&")
+      .replace(/</g, "<")
+      .replace(/>/g, ">")
+      .replace(/"/g, """);
   }
 
-  // Fallback automatico: .png -> .jpg -> .jpeg -> SVG di riserva
   window.__onCardImgError = function (imgEl) {
-    const base = imgEl.getAttribute('data-base');
-    const step = Number(imgEl.getAttribute('data-step') || '0');
+    const base = imgEl.getAttribute("data-base");
+    const step = Number(imgEl.getAttribute("data-step") || "0");
     if (step === 0) {
-      imgEl.setAttribute('data-step', '1');
-      imgEl.src = base + '.jpg';
+      imgEl.setAttribute("data-step", "1");
+      imgEl.src = base + ".jpg";
     } else if (step === 1) {
-      imgEl.setAttribute('data-step', '2');
-      imgEl.src = base + '.jpeg';
+      imgEl.setAttribute("data-step", "2");
+      imgEl.src = base + ".jpeg";
     } else {
-      imgEl.style.display = 'none';
+      imgEl.style.display = "none";
       const fallback = imgEl.nextElementSibling;
-      if (fallback) fallback.style.display = 'block';
+      if (fallback) fallback.style.display = "block";
     }
   };
 
   function renderPictureWithFallback(basePathNoExt, altText, fallbackSvgHtml, imgClass) {
-    return `<img src="${basePathNoExt}.png" data-base="${basePathNoExt}" data-step="0" alt="${escapeHtml(altText)}" class="${imgClass}" onerror="window.__onCardImgError(this)">` +
-           `<div class="card-fallback-svg" style="display:none;width:100%;height:100%;">${fallbackSvgHtml}</div>`;
+    return (
+      `<img src="${basePathNoExt}.png" data-base="${basePathNoExt}" data-step="0" alt="${escapeHtml(altText)}" class="${imgClass}" onerror="window.__onCardImgError(this)">` +
+      `<div class="card-fallback-svg" style="display:none;width:100%;height:100%;">${fallbackSvgHtml}</div>`
+    );
   }
 
-  // --- SVG DI RISERVA (usati solo finché non carichi i tuoi PNG/JPEG in ./img/) ---
   function buildDiamondLatticePaths() {
     const xMin = 14, xMax = 86, yMin = 14, yMax = 161, step = 12;
     const segs = [];
@@ -55,7 +49,7 @@
       let x2 = yMax - d; if (x2 > xMin && x2 < xMax) pts.push([x2, yMax]);
       if (pts.length === 2) segs.push(`M${pts[0][0]},${pts[0][1]}L${pts[1][0]},${pts[1][1]}`);
     }
-    return segs.join(' ');
+    return segs.join(" ");
   }
 
   const LATTICE_PATH = buildDiamondLatticePaths();
@@ -71,21 +65,21 @@
 
   function renderSuitEmblem(suit) {
     switch (suit) {
-      case 'coppe':
+      case "coppe":
         return `<path d="M-8,12 L8,12 L5,9 L2,9 L2,3 L8,-2 L9,-10 L-9,-10 L-8,-2 L-2,3 L-2,9 L-5,9 Z" fill="#d9a426" stroke="#241c14" stroke-width="1.3"/>`;
-      case 'denari':
+      case "denari":
         return `<circle cx="0" cy="0" r="10.5" fill="#ecc032" stroke="#241c14" stroke-width="1.4"/><circle cx="0" cy="0" r="5" fill="#b8292f"/>`;
-      case 'spade':
+      case "spade":
         return `<path d="M-2,8 Q-3,-10 0,-20 Q3,-10 2,8 Z" fill="#cfd8dc" stroke="#241c14" stroke-width="1.3"/>`;
-      case 'bastoni':
+      case "bastoni":
         return `<path d="M-3.5,15 L-5,-16 Q0,-19 5,-16 L3.5,15 Z" fill="#8d5524" stroke="#241c14" stroke-width="1.3"/>`;
       default:
-        return '';
+        return "";
     }
   }
 
   function fallbackCavalloSvg(suit) {
-    const titles = { coppe: 'COPPE', denari: 'DENARI', spade: 'SPADE', bastoni: 'BASTONI' };
+    const titles = { coppe: "COPPE", denari: "DENARI", spade: "SPADE", bastoni: "BASTONI" };
     const emblem = renderSuitEmblem(suit);
     return `<svg viewBox="0 0 100 175" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <rect x="2" y="2" width="96" height="171" rx="6" fill="#fbf6e8" stroke="#241c14" stroke-width="2"/>
@@ -94,17 +88,21 @@
       <path d="M24,102 Q24,86 40,86 L62,86 Q68,74 72,60 L81,64 L86,75 L75,77 Q74,90 68,100 L76,120 L63,108 L58,140 L51,112 L37,112 L36,140 L24,102 Z" fill="#c89f78" stroke="#241c14" stroke-width="1.4"/>
       <circle cx="50" cy="48" r="7" fill="#f2cfa6" stroke="#241c14" stroke-width="1.3"/>
       <rect x="42" y="56" width="15" height="30" fill="#264b77" stroke="#241c14" stroke-width="1.3"/>
-      <text x="50" y="160" text-anchor="middle" font-family="Tahoma, sans-serif" font-size="9.5" font-weight="700" fill="#1e1914">${titles[suit] || ''}</text>
+      <text x="50" y="160" text-anchor="middle" font-family="Tahoma, sans-serif" font-size="9.5" font-weight="700" fill="#1e1914">${titles[suit] || ""}</text>
     </svg>`;
   }
 
   function fallbackFanSvg() {
     const angles = [-42, -30, -18, -6, 6, 18, 30, 42];
-    const accents = ['#b8292f', '#ecc032', '#264b77', '#2f6f3e', '#d9a426', '#b8292f', '#264b77', '#ecc032'];
-    const cards = angles.map((ang, idx) => `<g transform="translate(75, 98) rotate(${ang})">
+    const accents = ["#b8292f", "#ecc032", "#264b77", "#2f6f3e", "#d9a426", "#b8292f", "#264b77", "#ecc032"];
+    const cards = angles
+      .map(
+        (ang, idx) => `<g transform="translate(75, 98) rotate(${ang})">
       <rect x="-17" y="-76" width="34" height="66" rx="3.2" fill="#fbf6e8" stroke="#241c14" stroke-width="1.6"/>
       <circle cx="-8" cy="-64" r="3.5" fill="${accents[idx]}" stroke="#241c14" stroke-width="0.9"/>
-    </g>`).join('');
+    </g>`
+      )
+      .join("");
     return `<svg viewBox="0 0 150 106" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${cards}</svg>`;
   }
 
@@ -114,56 +112,44 @@
     </svg>`;
   }
 
-  /**
-   * Dorso della carta (usa ./img/dorso.png + fascetta diagonale + eventuale colore chiamante/chiamato)
-   * opts: { label, isMorto, highlight: 'none' | 'caller' | 'called' | 'both' }
-   */
-  function renderCardBackSVG(opts = {}) {
-    const label = opts.label || '';
-    const isMorto = Boolean(opts.isMorto);
-    const highlight = opts.highlight || 'none';
+  function renderCardBackSVG(opts) {
+    const o = opts || {};
+    const label = o.label || "";
+    const isMorto = Boolean(o.isMorto);
+    const highlight = o.highlight || "none";
 
-    let hlClass = '';
-    if (highlight === 'caller') hlClass = 'hl-caller';
-    else if (highlight === 'called') hlClass = 'hl-called';
-    else if (highlight === 'both') hlClass = 'hl-both';
+    let hlClass = "";
+    if (highlight === "caller") hlClass = "hl-caller";
+    else if (highlight === "called") hlClass = "hl-called";
+    else if (highlight === "both") hlClass = "hl-both";
 
     const ribbon = label
-      ? `<div class="card-diagonal-ribbon${isMorto ? ' morto' : ''}">${escapeHtml(label)}</div>`
-      : '';
+      ? `<div class="card-diagonal-ribbon${isMorto ? " morto" : ""}">${escapeHtml(label)}</div>`
+      : "";
 
     return `<div class="card-visual ${hlClass}">
-      ${renderPictureWithFallback('./img/dorso', 'Dorso carta', fallbackBackSvg(), 'card-custom-img')}
+      ${renderPictureWithFallback("./img/dorso", "Dorso carta", fallbackBackSvg(), "card-custom-img")}
       <div class="card-highlight-layer"></div>
       ${ribbon}
     </div>`;
   }
 
-  /**
-   * Carta Cavallo (usa ./img/cavallo_<seme>.png + eventuale numerino scelte in alto a destra)
-   * suit: 'coppe' | 'denari' | 'spade' | 'bastoni'
-   */
-  function renderCavalloCardSVG(suit, opts = {}) {
-    const count = Number(opts.countBadge) || 0;
-    const badge = count > 0 ? `<span class="card-count-badge">${count}</span>` : '';
+  function renderCavalloCardSVG(suit, opts) {
+    const o = opts || {};
+    const count = Number(o.countBadge) || 0;
+    const badge = count > 0 ? `<span class="card-count-badge">${count}</span>` : "";
     return `<div class="card-visual">
-      ${renderPictureWithFallback('./img/cavallo_' + suit, 'Cavallo di ' + suit, fallbackCavalloSvg(suit), 'card-custom-img')}
+      ${renderPictureWithFallback("./img/cavallo_" + suit, "Cavallo di " + suit, fallbackCavalloSvg(suit), "card-custom-img")}
       ${badge}
     </div>`;
   }
 
-  /**
-   * Icona bottone "Briscola a 5" (usa ./img/ventaglio_briscola.png)
-   */
   function renderBriscolaFanSVG() {
-    return renderPictureWithFallback('./img/ventaglio_briscola', 'Briscola a 5', fallbackFanSvg(), 'tab-custom-img');
+    return renderPictureWithFallback("./img/ventaglio_briscola", "Briscola a 5", fallbackFanSvg(), "tab-custom-img");
   }
 
-  /**
-   * Icona bottone "Cavalli" (usa ./img/cavallo_galoppo.png)
-   */
   function renderGallopingHorseSVG() {
-    return renderPictureWithFallback('./img/cavallo_galoppo', 'Cavalli', fallbackGallopingHorseSvg(), 'tab-custom-img');
+    return renderPictureWithFallback("./img/cavallo_galoppo", "Cavalli", fallbackGallopingHorseSvg(), "tab-custom-img");
   }
 
   window.CardsSVG = {

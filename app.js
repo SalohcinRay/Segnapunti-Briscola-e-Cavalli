@@ -7,13 +7,25 @@ const URL_APPS_SCRIPT = "";
 /* ==========================================================================
  * VERSIONE APP E ATTIVAZIONE PROGRESSIVA TAPPE
  * ========================================================================== */
-const APP_VERSION = "1.2.0 (Tappa 2)";
+const APP_VERSION = "1.2.1 (Tappa 2 fix)";
 const SCHEMA_VERSION = 1;
 
 const FEATURES = {
-  // Il controllo del saldo storico Splid su "Elimina" verrà attivato nella Tappa 5
   splidBalanceCheckEnabled: false
 };
+
+// Paracadute se cards.js tardasse o mancasse: non fa mai andare in crash l'app
+function getCardsRenderer() {
+  if (window.CardsSVG) return window.CardsSVG;
+  return {
+    renderCardBackSVG: (opts = {}) =>
+      `<div class="card-visual" style="background:#faf5e8;border:2px solid #333;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;text-align:center;padding:4px;">${opts.label || ""}</div>`,
+    renderCavalloCardSVG: (suit) =>
+      `<div class="card-visual" style="background:#fbf6e8;border:2px solid #333;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">${String(suit || "").toUpperCase()}</div>`,
+    renderBriscolaFanSVG: () => `<span style="font-size:28px;">🃏</span>`,
+    renderGallopingHorseSVG: () => `<span style="font-size:28px;">🐎</span>`
+  };
+}
 
 /* ==========================================================================
  * UTILITÀ VALUTA, TESTO E ID
@@ -188,16 +200,18 @@ async function appendEvents(items, shouldRender = true) {
     return ev;
   });
 
-  await new Promise((resolve, reject) => {
-    const tx = dbInstance.transaction(["events", "meta"], "readwrite");
-    const evStore = tx.objectStore("events");
-    for (const ev of created) {
-      evStore.put(ev);
-    }
-    tx.objectStore("meta").put({ key: "localSeq", value: localSeq });
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  if (dbInstance) {
+    await new Promise((resolve, reject) => {
+      const tx = dbInstance.transaction(["events", "meta"], "readwrite");
+      const evStore = tx.objectStore("events");
+      for (const ev of created) {
+        evStore.put(ev);
+      }
+      tx.objectStore("meta").put({ key: "localSeq", value: localSeq });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
 
   eventLog.push(...created);
   eventLog.sort(compareEvents);
@@ -216,7 +230,6 @@ async function appendEvent(type, data, shouldRender = true) {
 function rebuildState(events) {
   const sorted = [...events].sort(compareEvents);
 
-  // 1) Mappa transitiva fusioni giocatori
   const mergeMap = new Map();
   for (const ev of sorted) {
     if (ev.type === "PLAYER_MERGE" && ev.data && Array.isArray(ev.data.sourceIds) && ev.data.targetId) {
@@ -239,7 +252,6 @@ function rebuildState(events) {
     return cur;
   }
 
-  // 2) Set degli eventi annullati tramite riga di storno (*_VOID)
   const voidedEventIds = new Set();
   for (const ev of sorted) {
     if (
@@ -254,14 +266,13 @@ function rebuildState(events) {
 
   const playersById = new Map();
 
-  // Stato Briscola a 5 completo
   const briscola = {
     slots: [null, null, null, null, null],
     targetScore: 7,
     inProgress: false,
     manuallyEnded: false,
     currentMatchId: null,
-    hands: [],             // Mani attive (non stornate) della partita corrente o appena chiusa
+    hands: [],
     scores: [0, 0, 0, 0, 0],
     winnerSlots: []
   };
@@ -283,7 +294,6 @@ function rebuildState(events) {
 
     for (const h of rawBriscolaMatchHands) {
       if (voidedEventIds.has(h.eventId)) continue;
-      // Se per anomalie di sync ci fossero mani successive a una mano già vincente, si ignorano
       if (autoWinSlots.length > 0) continue;
 
       const deltas = Array.isArray(h.deltas)
@@ -319,12 +329,9 @@ function rebuildState(events) {
     briscola.hands = activeHands;
     briscola.scores = [...runningTotals];
     briscola.winnerSlots = autoWinSlots;
-    // Se la partita non è stata terminata manualmente e nessuna mano attiva l'ha chiusa per punteggio, è in corso!
-    // Annullare l'ultima mano che aveva chiuso la partita la riapre automaticamente.
     briscola.inProgress = !briscola.manuallyEnded && autoWinSlots.length === 0;
   }
 
-  // Stato Cavalli (Tappa 3)
   const cavalli = {
     roster: [],
     betCents: 50,
@@ -334,7 +341,6 @@ function rebuildState(events) {
     sessionBalances: {}
   };
 
-  // Stato Splid (Tappa 5)
   const splid = {
     historicalBalances: {},
     lastSessionId: null,
@@ -373,10 +379,10 @@ function rebuildState(events) {
       case "PLAYER_RENAME": {
         const direct = playersById.get(d.playerId);
         if (direct && !direct.mergedInto) {
-          direct.name = String(d.name || "").trim();
+          direct.name = String(d.name).trim();
         } else {
           const canonical = playersById.get(resolvePlayerId(d.playerId));
-          if (canonical) canonical.name = String(d.name || "").trim();
+          if (canonical) canonical.name = String(d.name).trim();
         }
         break;
       }
@@ -422,7 +428,6 @@ function rebuildState(events) {
         break;
       }
 
-      /* --- EVENTI BRISCOLA A 5 --- */
       case "BRISCOLA_SLOT_SET": {
         const idx = Number(d.slotIndex);
         if (idx >= 0 && idx < 5) {
@@ -495,7 +500,6 @@ function rebuildState(events) {
         break;
       }
 
-      /* --- EVENTI CAVALLI E SPLID (predisposti) --- */
       case "CAVALLI_START": {
         cavalli.inProgress = true;
         cavalli.currentSessionId = d.sessionId;
@@ -573,13 +577,12 @@ function getBriscolaSlotDisplay(slotValue, fallbackText = "") {
 /* ==========================================================================
  * STATO UI LOCALE, NAVIGAZIONE, MESSAGGIO FLASH E POPUP MODALE
  * ========================================================================== */
-let currentGame = "briscola"; // 'briscola' | 'cavalli'
-let currentScreen = "game";   // 'game' | 'giocatori' | 'gestione' | 'opzioni' | 'statistiche' | 'splid'
+let currentGame = "briscola";
+let currentScreen = "game";
 let navStack = [];
 
 const selectedPlayerIds = new Set();
 
-// Selezione carte nella mano di Briscola a 5 (non salvata nel log finché non si sceglie l'esito)
 let briscolaSelection = {
   callerSlot: null,
   calledSlot: null
@@ -593,6 +596,7 @@ function resetBriscolaSelection() {
 let flashTimer = null;
 function showFlash(text) {
   const el = document.getElementById("flash-msg");
+  if (!el) return;
   el.textContent = text;
   el.classList.add("visible");
   if (flashTimer) clearTimeout(flashTimer);
@@ -611,6 +615,7 @@ function closePopup() {
   }
   activeModalCancel = null;
   const overlay = document.getElementById("modal-overlay");
+  if (!overlay) return;
   overlay.classList.add("hidden");
   document.getElementById("modal-body").innerHTML = "";
   document.getElementById("modal-actions").innerHTML = "";
@@ -817,7 +822,7 @@ window.addEventListener("popstate", () => {
 });
 
 /* ==========================================================================
- * LOGICA MENU "GIOCATORI" (AGGIUNGI, RIATTIVA, RINOMINA, ELIMINA, FONDI)
+ * LOGICA MENU "GIOCATORI"
  * ========================================================================== */
 function openAddPlayerDialog() {
   showInputPopup({
@@ -978,13 +983,12 @@ function openMergePlayersFlow() {
 }
 
 /* ==========================================================================
- * LOGICA COMPLETA BRISCOLA A 5 (AVVIO, TERMINE, MANO, GESTIONE, ANNULLA)
+ * LOGICA COMPLETA BRISCOLA A 5
  * ========================================================================== */
 async function handleBriscolaStartOrStop() {
   const b = appState.briscola;
 
   if (!b.inProgress) {
-    // Avvio partita: verifica che tutti e 5 gli slot abbiano un giocatore o "-| Morto |-"
     const allFilled = b.slots.every((s) => Boolean(s));
     if (!allFilled) {
       showFlash("Scegli i 5 giocatori in Gestione");
@@ -1000,7 +1004,6 @@ async function handleBriscolaStartOrStop() {
     return;
   }
 
-  // Termina partita anticipatamente con conferma
   showConfirmPopup(
     "Termina partita",
     "Vuoi terminare la partita di Briscola a 5 in corso?",
@@ -1016,7 +1019,6 @@ async function handleBriscolaStartOrStop() {
 function handleBriscolaCardTap(slotIndex) {
   if (!appState.briscola.inProgress) return;
 
-  // Se tutte e 5 le posizioni non fossero piene (es. un giocatore eliminato per anomalie esterne)
   if (!appState.briscola.slots[slotIndex]) {
     showFlash("Scegli i 5 giocatori in Gestione");
     return;
@@ -1029,7 +1031,6 @@ function handleBriscolaCardTap(slotIndex) {
     briscolaSelection.calledSlot = slotIndex;
     render();
   } else {
-    // Terzo tocco sulle carte
     showFlash("Oh il gioco non è solo chiamare!");
   }
 }
@@ -1057,7 +1058,6 @@ async function handleBriscolaOutcomeTap(outcomeCode) {
   const calledId = currentSlotsSnapshot[calledSlot];
   const isWinOutcome = outcomeCode === "V" || outcomeCode === "V120";
 
-  // Elenco vincitori della singola mano per il popup "Complimenti"
   let handWinnerSlotIndices = [];
   if (isWinOutcome) {
     handWinnerSlotIndices =
@@ -1085,7 +1085,6 @@ async function handleBriscolaOutcomeTap(outcomeCode) {
     targetScore: b.targetScore
   });
 
-  // Controlla se dopo questa mano la partita si è conclusa per raggiungimento soglia
   const updatedB = appState.briscola;
   const matchJustWon = updatedB.winnerSlots && updatedB.winnerSlots.length > 0;
   const matchWinnerNames = matchJustWon
@@ -1117,7 +1116,6 @@ function openBriscolaSlotPicker(slotIndex) {
   const b = appState.briscola;
   const currentVal = b.slots[slotIndex];
 
-  // Giocatori già seduti negli altri 4 slot (non possono stare in due slot contemporaneamente)
   const occupiedElsewhere = new Set();
   for (let i = 0; i < 5; i++) {
     if (i !== slotIndex && b.slots[i] && b.slots[i] !== "morto") {
@@ -1141,7 +1139,6 @@ function openBriscolaSlotPicker(slotIndex) {
     });
   };
 
-  // 1. "-| Morto |-" sempre in cima alla lista e scritto in rosso (può stare in più slot)
   const mortoBtn = document.createElement("button");
   mortoBtn.type = "button";
   mortoBtn.className =
@@ -1150,7 +1147,6 @@ function openBriscolaSlotPicker(slotIndex) {
   mortoBtn.onclick = () => selectValue("morto");
   list.appendChild(mortoBtn);
 
-  // 2. Giocatori attivi dall'anagrafica non già presenti in un altro slot
   const availablePlayers = appState.activePlayers.filter(
     (p) => !occupiedElsewhere.has(p.id)
   );
@@ -1165,7 +1161,6 @@ function openBriscolaSlotPicker(slotIndex) {
     list.appendChild(item);
   }
 
-  // 3. Opzione per svuotare lo slot (solo se la partita non è in corso)
   if (currentVal && !b.inProgress) {
     const clearBtn = document.createElement("button");
     clearBtn.type = "button";
@@ -1213,8 +1208,6 @@ async function updateBriscolaTargetScore(newTarget) {
 
 function handleBriscolaUndoLastHand() {
   const b = appState.briscola;
-  // Annullabile nella partita corrente (anche se l'ultima mano l'aveva appena chiusa per punteggio,
-  // purché non sia stata chiusa manualmente con "Termina")
   if (!b.currentMatchId || b.hands.length === 0 || b.manuallyEnded) return;
 
   const lastHand = b.hands[b.hands.length - 1];
@@ -1474,9 +1467,10 @@ function renderGiocatoriScreen(container) {
 }
 
 /* ==========================================================================
- * SCHERMATA DI GIOCO "BRISCOLA A 5" COMPLETA
+ * SCHERMATA DI GIOCO "BRISCOLA A 5"
  * ========================================================================== */
 function renderBriscolaGameScreen(container) {
+  const cards = getCardsRenderer();
   const b = appState.briscola;
   const wrap = document.createElement("div");
   wrap.className = "briscola-layout";
@@ -1485,7 +1479,6 @@ function renderBriscolaGameScreen(container) {
     getBriscolaSlotDisplay(id, `Slot ${idx + 1}`)
   );
 
-  // METÀ ALTA: tabella scorrevole col dito, 5 colonne, totali parziali per riga
   const topHalf = document.createElement("div");
   topHalf.className = "briscola-top-half";
 
@@ -1519,7 +1512,6 @@ function renderBriscolaGameScreen(container) {
   table.appendChild(tbody);
   topHalf.appendChild(table);
 
-  // METÀ BASSA: scritta centrata, 5 carte di schiena, spazio riservato Annulla, 4 bottoni
   const bottomHalf = document.createElement("div");
   bottomHalf.className = "briscola-bottom-half";
 
@@ -1545,7 +1537,7 @@ function renderBriscolaGameScreen(container) {
     const slotDiv = document.createElement("div");
     slotDiv.className =
       "card-slot" + (b.inProgress ? " interactive" : " card-disabled");
-    slotDiv.innerHTML = CardsSVG.renderCardBackSVG({
+    slotDiv.innerHTML = cards.renderCardBackSVG({
       label: info.label,
       isMorto: info.isMorto,
       highlight
@@ -1558,7 +1550,6 @@ function renderBriscolaGameScreen(container) {
   }
   bottomHalf.appendChild(cardsRow);
 
-  // Riga fissa sempre riservata per il bottone "Annulla"
   const annullaRow = document.createElement("div");
   annullaRow.className = "annulla-reserved-row";
   const annullaBtn = document.createElement("button");
@@ -1573,7 +1564,6 @@ function renderBriscolaGameScreen(container) {
   annullaRow.appendChild(annullaBtn);
   bottomHalf.appendChild(annullaRow);
 
-  // 4 bottoni esito: sopra Vittoria / Sconfitta, sotto Vittoria 120-0 / Sconfitta 120-0
   const outcomeGrid = document.createElement("div");
   outcomeGrid.className = "outcome-grid";
 
@@ -1598,16 +1588,17 @@ function renderBriscolaGameScreen(container) {
   wrap.append(topHalf, bottomHalf);
   container.appendChild(wrap);
 
-  // Scorrimento automatico della tabella all'ultima riga
   requestAnimationFrame(() => {
     topHalf.scrollTop = topHalf.scrollHeight;
   });
 }
 
 /* ==========================================================================
- * MENU "GESTIONE" (COMPLETO PER BRISCOLA A 5, PREDISPOSTO PER CAVALLI)
+ * MENU "GESTIONE"
  * ========================================================================== */
 function renderGestioneScreen(container) {
+  const cards = getCardsRenderer();
+
   if (currentGame === "cavalli") {
     const wrap = document.createElement("div");
     wrap.className = "menu-screen";
@@ -1625,14 +1616,12 @@ function renderGestioneScreen(container) {
     return;
   }
 
-  // GESTIONE BRISCOLA A 5
   const b = appState.briscola;
   const wrap = document.createElement("div");
   wrap.className = "menu-screen";
 
   wrap.appendChild(createMenuHeaderBar("Gestione", "Briscola a 5"));
 
-  // Riquadro 1: 5 carte piacentine di schiena per scegliere i 5 giocatori (o Morto)
   const slotsBox = document.createElement("div");
   slotsBox.className = "w2k-box";
 
@@ -1649,7 +1638,7 @@ function renderGestioneScreen(container) {
     const info = getBriscolaSlotDisplay(val, "Scegli…");
     const slotDiv = document.createElement("div");
     slotDiv.className = "card-slot interactive" + (info.isEmpty ? " empty-slot" : "");
-    slotDiv.innerHTML = CardsSVG.renderCardBackSVG({
+    slotDiv.innerHTML = cards.renderCardBackSVG({
       label: info.label,
       isMorto: info.isMorto,
       highlight: "none"
@@ -1660,7 +1649,6 @@ function renderGestioneScreen(container) {
   slotsBox.appendChild(cardsRow);
   wrap.appendChild(slotsBox);
 
-  // Riquadro 2: Punteggio di vittoria (intero, default 7; se cambia vale dalla mano successiva)
   const targetBox = document.createElement("div");
   targetBox.className = "w2k-box";
 
@@ -1707,7 +1695,6 @@ function renderGestioneScreen(container) {
   targetBox.appendChild(targetRow);
   wrap.appendChild(targetBox);
 
-  // Riquadro 3: Bottoni "Annulla ultima mano" e "Statistiche"
   const btnsCol = document.createElement("div");
   btnsCol.className = "gestione-buttons-col";
 
@@ -1752,6 +1739,7 @@ function renderStatistichePlaceholder(container) {
 }
 
 function renderCavalliPreview(container) {
+  const cards = getCardsRenderer();
   const wrap = document.createElement("div");
   wrap.className = "cavalli-layout";
 
@@ -1767,7 +1755,7 @@ function renderCavalliPreview(container) {
         ${suits
           .map(
             (s) =>
-              `<div class="card-slot card-disabled">${CardsSVG.renderCavalloCardSVG(s)}</div>`
+              `<div class="card-slot card-disabled">${cards.renderCavalloCardSVG(s)}</div>`
           )
           .join("")}
       </div>
@@ -1841,8 +1829,9 @@ function render() {
  * EVENTI BARRE FISSE E AVVIO APPLICAZIONE
  * ========================================================================== */
 function bindNavigationEvents() {
-  document.getElementById("art-briscola").innerHTML = CardsSVG.renderBriscolaFanSVG();
-  document.getElementById("art-cavalli").innerHTML = CardsSVG.renderGallopingHorseSVG();
+  const cards = getCardsRenderer();
+  document.getElementById("art-briscola").innerHTML = cards.renderBriscolaFanSVG();
+  document.getElementById("art-cavalli").innerHTML = cards.renderGallopingHorseSVG();
 
   document.getElementById("nav-giocatori").onclick = () => navigateTo("giocatori", currentGame);
   document.getElementById("nav-gestione").onclick = () => navigateTo("gestione", currentGame);
@@ -1906,40 +1895,54 @@ async function registerServiceWorker() {
 }
 
 async function initApp() {
-  bindNavigationEvents();
+  try {
+    bindNavigationEvents();
 
-  if (navigator.storage && navigator.storage.persist) {
+    if (navigator.storage && navigator.storage.persist) {
+      try {
+        storagePersisted = await navigator.storage.persist();
+      } catch (_) {}
+    }
+
     try {
-      storagePersisted = await navigator.storage.persist();
-    } catch (_) {}
+      dbInstance = await openDatabase();
+      let savedDevId = await idbGet("meta", "deviceId");
+      if (!savedDevId) {
+        savedDevId = localStorage.getItem("segnapunti_device_id") || `dev_${randomToken(8)}`;
+        localStorage.setItem("segnapunti_device_id", savedDevId);
+        await idbPutMeta("deviceId", savedDevId);
+      }
+      deviceId = savedDevId;
+
+      const savedSeq = await idbGet("meta", "localSeq");
+      localSeq = Number(savedSeq) || 0;
+
+      eventLog = await idbGetAll("events");
+      eventLog.sort(compareEvents);
+      if (eventLog.length > 0) {
+        const maxOwnSeq = eventLog
+          .filter((e) => e.dev === deviceId)
+          .reduce((acc, e) => Math.max(acc, Number(e.seq) || 0), 0);
+        if (maxOwnSeq > localSeq) localSeq = maxOwnSeq;
+      }
+    } catch (dbErr) {
+      console.warn("IndexedDB non disponibile, avvio in memoria:", dbErr);
+      deviceId = `dev_${randomToken(8)}`;
+      eventLog = [];
+    }
+
+    appState = rebuildState(eventLog);
+    armBackGuard();
+    render();
+    registerServiceWorker();
+  } catch (fatalErr) {
+    const main = document.getElementById("main-area");
+    if (main) {
+      main.innerHTML = `<div style="padding:14px;color:#b00000;font-size:13px;">
+        <strong>Errore di avvio:</strong><br>${escapeHtml(fatalErr && fatalErr.message ? fatalErr.message : String(fatalErr))}
+      </div>`;
+    }
   }
-
-  dbInstance = await openDatabase();
-
-  let savedDevId = await idbGet("meta", "deviceId");
-  if (!savedDevId) {
-    savedDevId = localStorage.getItem("segnapunti_device_id") || `dev_${randomToken(8)}`;
-    localStorage.setItem("segnapunti_device_id", savedDevId);
-    await idbPutMeta("deviceId", savedDevId);
-  }
-  deviceId = savedDevId;
-
-  const savedSeq = await idbGet("meta", "localSeq");
-  localSeq = Number(savedSeq) || 0;
-
-  eventLog = await idbGetAll("events");
-  eventLog.sort(compareEvents);
-  if (eventLog.length > 0) {
-    const maxOwnSeq = eventLog
-      .filter((e) => e.dev === deviceId)
-      .reduce((acc, e) => Math.max(acc, Number(e.seq) || 0), 0);
-    if (maxOwnSeq > localSeq) localSeq = maxOwnSeq;
-  }
-
-  appState = rebuildState(eventLog);
-  armBackGuard();
-  render();
-  registerServiceWorker();
 }
 
 initApp();
