@@ -1,4 +1,4 @@
-const CACHE_NAME = "segnapunti-cache-v1.0.3-tappa1";
+const CACHE_NAME = "segnapunti-cache-v1.2.0-tappa2";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -22,7 +22,6 @@ const OPTIONAL_IMAGES = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      // cache: "reload" ignora la cache HTTP del browser durante l'installazione
       await Promise.all(
         CORE_ASSETS.map((url) =>
           fetch(url, { cache: "reload" }).then((res) => {
@@ -67,8 +66,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Strategia Network-First: se online scarica sempre l'ultima versione da GitHub
-  // (ignorando la vecchia cache) e la salva per l'uso offline; se offline usa la cache.
   event.respondWith(
     fetch(req, { cache: "no-cache" })
       .then((networkResp) => {

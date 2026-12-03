@@ -140,7 +140,7 @@ input, textarea {
   cursor: default;
 }
 
-/* MENU PRINCIPALE IN ALTO: 4 bottoni di identica larghezza = 100% larghezza utile */
+/* MENU PRINCIPALE IN ALTO: 4 bottoni identica larghezza */
 .top-bar {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -429,6 +429,137 @@ input, textarea {
   font-size: 13.5px;
 }
 
+/* GESTIONE BRISCOLA A 5 */
+.gestione-cards-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  margin: 0 0 6px;
+  text-align: center;
+  color: var(--w2k-text);
+}
+
+.card-slot.interactive {
+  cursor: pointer;
+}
+
+.card-slot.interactive:active {
+  transform: scale(0.97);
+}
+
+.card-slot.empty-slot {
+  outline: 1.5px dashed var(--w2k-shadow);
+  outline-offset: -2px;
+}
+
+.target-score-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.target-score-label {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.target-score-note {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--w2k-muted);
+  margin-top: 2px;
+}
+
+.target-stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.target-step-btn {
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.target-input {
+  width: 52px;
+  height: 30px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  background-color: #ffffff;
+  border-top: 1.5px solid var(--w2k-dark);
+  border-left: 1.5px solid var(--w2k-dark);
+  border-right: 1.5px solid var(--w2k-light);
+  border-bottom: 1.5px solid var(--w2k-light);
+}
+
+.gestione-buttons-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.gestione-buttons-col .w2k-btn {
+  padding: 10px 12px;
+  font-size: 14px;
+}
+
+/* Lista scelta giocatore in popup Gestione */
+.picker-list {
+  max-height: 260px;
+  overflow-y: auto;
+  background-color: #ffffff;
+  border-top: 1.5px solid var(--w2k-dark);
+  border-left: 1.5px solid var(--w2k-dark);
+  border-right: 1.5px solid var(--w2k-light);
+  border-bottom: 1.5px solid var(--w2k-light);
+  margin-top: 6px;
+}
+
+.picker-item {
+  width: 100%;
+  text-align: left;
+  background: #ffffff;
+  border: 0;
+  border-bottom: 1px solid #e4e4e4;
+  padding: 10px 10px;
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--w2k-text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.picker-item:active {
+  background-color: var(--w2k-selection);
+}
+
+.picker-item.current {
+  background-color: #eef4fc;
+  font-weight: 800;
+}
+
+.picker-item.morto-option {
+  color: var(--w2k-red);
+  font-weight: 800;
+}
+
+.picker-item.clear-option {
+  color: var(--w2k-muted);
+  font-style: italic;
+}
+
 /* SCHERMATA BRISCOLA A 5 E CARTE */
 .briscola-layout {
   flex: 1 1 auto;
@@ -441,7 +572,7 @@ input, textarea {
 
 .briscola-top-half {
   flex: 1 1 48%;
-  min-height: 100px;
+  min-height: 96px;
   overflow-y: auto;
   background-color: #ffffff;
   border-top: 1.5px solid var(--w2k-dark);
@@ -454,7 +585,7 @@ input, textarea {
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 12.5px;
+  font-size: 13px;
   background-color: #ffffff;
 }
 
@@ -474,7 +605,18 @@ input, textarea {
   top: 0;
   background-color: #e8e5de;
   font-weight: 700;
+  font-size: 12px;
   border-bottom: 1.5px solid var(--w2k-shadow);
+  z-index: 2;
+}
+
+.score-table tbody tr:nth-child(even) td {
+  background-color: #f7f6f2;
+}
+
+.score-table tbody tr.last-hand-row td {
+  font-weight: 800;
+  background-color: #eef4fc;
 }
 
 .morto-text {
@@ -585,17 +727,17 @@ input, textarea {
 }
 
 .card-visual.hl-caller .card-highlight-layer {
-  background-color: rgba(220, 20, 20, 0.42);
+  background-color: rgba(220, 20, 20, 0.44);
   border: 3.5px solid #c40000;
 }
 
 .card-visual.hl-called .card-highlight-layer {
-  background-color: rgba(255, 225, 0, 0.46);
+  background-color: rgba(255, 225, 0, 0.48);
   border: 3.5px solid #c99700;
 }
 
 .card-visual.hl-both .card-highlight-layer {
-  background-color: rgba(255, 225, 0, 0.52);
+  background-color: rgba(255, 225, 0, 0.54);
   border: 4px solid #cc0000;
 }
 
@@ -654,7 +796,16 @@ input, textarea {
   padding: 8px 4px;
   font-size: 12.5px;
   border-radius: 3px;
-  border: 1.5px solid rgba(0, 0, 0, 0.45);
+  border-top: 1.5px solid rgba(255, 255, 255, 0.45);
+  border-left: 1.5px solid rgba(255, 255, 255, 0.45);
+  border-right: 1.5px solid rgba(0, 0, 0, 0.6);
+  border-bottom: 1.5px solid rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+}
+
+.outcome-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(0.92);
 }
 
 .outcome-btn.v    { background-color: var(--w2k-green); }
@@ -667,6 +818,26 @@ input, textarea {
   opacity: 0.55;
   color: #eeeeee;
   text-shadow: none;
+  cursor: default;
+}
+
+/* Popup Complimenti / Vittoria centrati */
+.popup-centered-msg {
+  text-align: center;
+  padding: 6px 4px;
+}
+
+.popup-centered-title {
+  font-size: 17px;
+  font-weight: 800;
+  margin-bottom: 6px;
+  color: #0a246a;
+}
+
+.popup-centered-names {
+  font-size: 15px;
+  font-weight: 700;
+  color: #111111;
 }
 
 /* Anteprima Cavalli */
