@@ -1,10 +1,15 @@
 (function () {
+  const ENT_AMP = "&" + "amp;";
+  const ENT_LT = "&" + "lt;";
+  const ENT_GT = "&" + "gt;";
+  const ENT_QUOT = "&" + "#34;";
+
   function escapeHtml(str) {
     return String(str || "")
-      .replace(/&/g, "&")
-      .replace(/</g, "<")
-      .replace(/>/g, ">")
-      .replace(/"/g, """);
+      .replace(/&/g, ENT_AMP)
+      .replace(/</g, ENT_LT)
+      .replace(/>/g, ENT_GT)
+      .replace(/"/g, ENT_QUOT);
   }
 
   window.__onCardImgError = function (imgEl) {

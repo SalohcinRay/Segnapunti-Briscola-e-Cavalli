@@ -7,21 +7,33 @@ const URL_APPS_SCRIPT = "";
 /* ==========================================================================
  * VERSIONE APP E ATTIVAZIONE PROGRESSIVA TAPPE
  * ========================================================================== */
-const APP_VERSION = "1.2.1 (Tappa 2 fix)";
+const APP_VERSION = "1.2.3 (Tappa 2)";
 const SCHEMA_VERSION = 1;
 
 const FEATURES = {
   splidBalanceCheckEnabled: false
 };
 
-// Paracadute se cards.js tardasse o mancasse: non fa mai andare in crash l'app
+const ENT_AMP = "&" + "amp;";
+const ENT_LT = "&" + "lt;";
+const ENT_GT = "&" + "gt;";
+const ENT_QUOT = "&" + "#34;";
+
+function escapeHtml(str) {
+  return String(str || "")
+    .replace(/&/g, ENT_AMP)
+    .replace(/</g, ENT_LT)
+    .replace(/>/g, ENT_GT)
+    .replace(/"/g, ENT_QUOT);
+}
+
 function getCardsRenderer() {
   if (window.CardsSVG) return window.CardsSVG;
   return {
     renderCardBackSVG: (opts = {}) =>
-      `<div class="card-visual" style="background:#faf5e8;border:2px solid #333;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;text-align:center;padding:4px;">${opts.label || ""}</div>`,
+      `<div class="card-visual" style="background:#faf5e8;border:2px solid #333;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;text-align:center;padding:4px;">${escapeHtml(opts.label || "")}</div>`,
     renderCavalloCardSVG: (suit) =>
-      `<div class="card-visual" style="background:#fbf6e8;border:2px solid #333;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">${String(suit || "").toUpperCase()}</div>`,
+      `<div class="card-visual" style="background:#fbf6e8;border:2px solid #333;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">${escapeHtml(String(suit || "").toUpperCase())}</div>`,
     renderBriscolaFanSVG: () => `<span style="font-size:28px;">🃏</span>`,
     renderGallopingHorseSVG: () => `<span style="font-size:28px;">🐎</span>`
   };
@@ -39,14 +51,6 @@ function formatEuro(cents, withPlus = false) {
   if (n < 0) return `−${base}`;
   if (withPlus && n > 0) return `+${base}`;
   return base;
-}
-
-function escapeHtml(str) {
-  return String(str || "")
-    .replace(/&/g, "&")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
-    .replace(/"/g, """);
 }
 
 function formatItalianNamesList(names) {
