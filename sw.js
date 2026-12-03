@@ -1,5 +1,5 @@
-const CACHE_NAME = "segnapunti-cache-v1.0.0-tappa1";
-const ASSETS = [
+const CACHE_NAME = "segnapunti-cache-v1.0.1-tappa1";
+const CORE_ASSETS = [
   "./",
   "./index.html",
   "./style.css",
@@ -9,9 +9,25 @@ const ASSETS = [
   "./icon.svg"
 ];
 
+const OPTIONAL_IMAGES = [
+  "./img/dorso.png",
+  "./img/cavallo_coppe.png",
+  "./img/cavallo_denari.png",
+  "./img/cavallo_spade.png",
+  "./img/cavallo_bastoni.png",
+  "./img/ventaglio_briscola.png",
+  "./img/cavallo_galoppo.png"
+];
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await cache.addAll(CORE_ASSETS);
+      // Precarica le immagini personalizzate già presenti senza fallire se qualcuna manca ancora
+      await Promise.all(
+        OPTIONAL_IMAGES.map((url) => cache.add(url).catch(() => null))
+      );
+    })
   );
   self.skipWaiting();
 });
@@ -34,7 +50,6 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
 
   const url = new URL(req.url);
-  // Non intercettare mai chiamate verso Google Apps Script / Google Drive
   if (
     url.hostname.includes("google.com") ||
     url.hostname.includes("googleusercontent.com")

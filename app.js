@@ -7,7 +7,7 @@ const URL_APPS_SCRIPT = "";
 /* ==========================================================================
  * VERSIONE APP E ATTIVAZIONE PROGRESSIVA TAPPE
  * ========================================================================== */
-const APP_VERSION = "1.0.0 (Tappa 1)";
+const APP_VERSION = "1.0.1 (Tappa 1 rev)";
 const SCHEMA_VERSION = 1;
 
 const FEATURES = {
@@ -107,7 +107,6 @@ function idbPutMeta(key, value) {
   });
 }
 
-// Ordinamento canonico deterministico del log (data/ora ISO, ID dispositivo, progressivo, ID evento)
 function compareEvents(a, b) {
   if (a.ts !== b.ts) return a.ts < b.ts ? -1 : 1;
   if (a.dev !== b.dev) return a.dev < b.dev ? -1 : 1;
@@ -118,7 +117,6 @@ function compareEvents(a, b) {
   return 0;
 }
 
-// Serializza un evento in una singola riga JSON compatta (pronta per il file su Drive)
 function serializeEventLine(ev) {
   return JSON.stringify({
     v: ev.v,
@@ -178,7 +176,6 @@ async function appendEvent(type, data) {
 function rebuildState(events) {
   const sorted = [...events].sort(compareEvents);
 
-  // 1) Costruzione mappa transitiva per i giocatori fusi (PLAYER_MERGE)
   const mergeMap = new Map();
   for (const ev of sorted) {
     if (ev.type === "PLAYER_MERGE" && ev.data && Array.isArray(ev.data.sourceIds) && ev.data.targetId) {
@@ -201,7 +198,6 @@ function rebuildState(events) {
     return cur;
   }
 
-  // Set degli eventi annullati tramite riga di storno (*_VOID)
   const voidedEventIds = new Set();
   for (const ev of sorted) {
     if (
@@ -216,7 +212,6 @@ function rebuildState(events) {
 
   const playersById = new Map();
 
-  // Stato Briscola a 5 (completato nella Tappa 2)
   const briscola = {
     slots: [null, null, null, null, null],
     targetScore: 7,
@@ -226,7 +221,6 @@ function rebuildState(events) {
     scores: [0, 0, 0, 0, 0]
   };
 
-  // Stato Cavalli (completato nella Tappa 3)
   const cavalli = {
     roster: [],
     betCents: 50,
@@ -236,7 +230,6 @@ function rebuildState(events) {
     sessionBalances: {}
   };
 
-  // Stato Splid (completato nella Tappa 5, già predisposto per il saldo storico)
   const splid = {
     historicalBalances: {},
     lastSessionId: null,
@@ -275,10 +268,10 @@ function rebuildState(events) {
       case "PLAYER_RENAME": {
         const direct = playersById.get(d.playerId);
         if (direct && !direct.mergedInto) {
-          direct.name = String(d.name || "").trim();
+          direct.name = String(d.name).trim();
         } else {
           const canonical = playersById.get(resolvePlayerId(d.playerId));
-          if (canonical) canonical.name = String(d.name || "").trim();
+          if (canonical) canonical.name = String(d.name).trim();
         }
         break;
       }
@@ -286,7 +279,6 @@ function rebuildState(events) {
       case "PLAYER_DELETE": {
         const p = playersById.get(d.playerId);
         if (p) p.deleted = true;
-        // Svuota eventuali slot Briscola o presenza nella lista Cavalli
         briscola.slots = briscola.slots.map((s) => (s === d.playerId ? null : s));
         cavalli.roster = cavalli.roster.filter((id) => id !== d.playerId);
         break;
@@ -307,7 +299,6 @@ function rebuildState(events) {
           mergedInto: null
         });
 
-        // Aggiorna slot Briscola evitando duplicati nello stesso tavolo
         const seenSlots = new Set();
         briscola.slots = briscola.slots.map((s) => {
           if (!s || s === "morto") return s;
@@ -317,7 +308,6 @@ function rebuildState(events) {
           return mapped;
         });
 
-        // Aggiorna lista giocatori Cavalli deduplicando
         const nextRoster = [];
         for (const id of cavalli.roster) {
           const mapped = sourceIds.includes(id) ? targetId : id;
@@ -327,7 +317,6 @@ function rebuildState(events) {
         break;
       }
 
-      // Predisposizione saldi Cavalli e Splid per le tappe successive
       case "CAVALLI_START": {
         cavalli.inProgress = true;
         cavalli.currentSessionId = d.sessionId;
@@ -352,7 +341,6 @@ function rebuildState(events) {
       case "SPLID_PAYMENT": {
         if (!voidedEventIds.has(ev.id)) {
           const amount = Math.trunc(Number(d.cents) || 0);
-          // Chi paga riduce il proprio debito (+amount), chi riceve riduce il proprio credito (-amount)
           addHistoricalDelta(d.fromId, +amount);
           addHistoricalDelta(d.toId, -amount);
         }
@@ -372,7 +360,6 @@ function rebuildState(events) {
     }
   }
 
-  // Costruzione elenchi anagrafica (attivi vs tutti i non fusi compresi gli eliminati)
   const allNonMergedPlayers = [];
   const activePlayers = [];
   for (const p of playersById.values()) {
@@ -407,10 +394,8 @@ let currentGame = "briscola"; // 'briscola' | 'cavalli'
 let currentScreen = "game";   // 'game' | 'giocatori' | 'gestione' | 'opzioni' | 'statistiche' | 'splid'
 let navStack = [];
 
-// Selezione multipla in Giocatori
 const selectedPlayerIds = new Set();
 
-// Gestione Messaggio Flash (2 secondi, senza sfondo, non bloccante)
 let flashTimer = null;
 function showFlash(text) {
   const el = document.getElementById("flash-msg");
@@ -422,7 +407,6 @@ function showFlash(text) {
   }, 2000);
 }
 
-// Gestione Popup Modale
 let activeModalCancel = null;
 let modalAutoTimer = null;
 
@@ -540,9 +524,6 @@ function showInputPopup({ title, label, initialValue = "", suggestions = [], val
   errBox.className = "modal-error";
   body.appendChild(errBox);
 
-  const actions = document.createElement("div");
-  actions.className = "modal-actions";
-
   const tryConfirm = async () => {
     const errMsg = await validateAndSubmit(input.value);
     if (errMsg) {
@@ -583,7 +564,6 @@ function showInputPopup({ title, label, initialValue = "", suggestions = [], val
   }, 30);
 }
 
-// Navigazione con salvataggio nello stack per il tasto Indietro del telefono
 function navigateTo(nextScreen, nextGame = currentGame) {
   if (nextScreen === currentScreen && nextGame === currentGame) return;
   navStack.push({ screen: currentScreen, game: currentGame });
@@ -607,20 +587,17 @@ function armBackGuard() {
 }
 
 window.addEventListener("popstate", () => {
-  // 1. Se c'è un popup aperto, lo chiude/annulla
   if (activeModalCancel) {
     activeModalCancel();
     armBackGuard();
     return;
   }
-  // 2. Se in Giocatori ci sono flag attivi, toglie la selezione
   if (currentScreen === "giocatori" && selectedPlayerIds.size > 0) {
     selectedPlayerIds.clear();
     render();
     armBackGuard();
     return;
   }
-  // 3. Altrimenti torna alla schermata precedente senza chiudere l'app
   if (navStack.length > 0) {
     const prev = navStack.pop();
     currentScreen = prev.screen;
@@ -652,7 +629,6 @@ function openAddPlayerDialog() {
         if (!existing.deleted) {
           return "Nome già presente in anagrafica.";
         }
-        // Giocatore eliminato in passato -> riattiva mantenendo ID e storia
         await appendEvent("PLAYER_REACTIVATE", {
           playerId: existing.id,
           name
@@ -683,15 +659,12 @@ function openRenamePlayerDialog() {
       if (!newName) return "Il nome non può essere vuoto.";
       if (isReservedMortoName(newName)) return "Nome riservato al gioco.";
 
-      // Nessuna modifica effettiva
       if (newName === player.name) {
         selectedPlayerIds.clear();
         render();
         return null;
       }
 
-      // Controllo unicità rispetto a TUTTI i giocatori non fusi (anche eliminati),
-      // consentendo però il cambio di sole maiuscole/minuscole del proprio nome.
       const lower = newName.toLowerCase();
       const conflict = appState.allNonMergedPlayers.find(
         (other) => other.id !== player.id && other.name.toLowerCase() === lower
@@ -712,7 +685,6 @@ function openDeletePlayersFlow() {
   if (selectedPlayerIds.size < 1 || isAnyGameInProgress()) return;
   const ids = [...selectedPlayerIds];
 
-  // Predisposizione controllo saldo storico in Splid (attivo dalla Tappa 5)
   if (FEATURES.splidBalanceCheckEnabled) {
     const nonZero = ids
       .map((id) => ({
@@ -775,7 +747,6 @@ function openMergePlayersFlow() {
           const lower = mergedName.toLowerCase();
           const sourceSet = new Set(sourceIds);
 
-          // Unico rispetto a tutti i giocatori (anche eliminati) esterni alla fusione
           const conflict = appState.allNonMergedPlayers.find(
             (other) => !sourceSet.has(other.id) && other.name.toLowerCase() === lower
           );
@@ -798,6 +769,34 @@ function openMergePlayersFlow() {
 }
 
 /* ==========================================================================
+ * HELPER INTESTAZIONE UNIFICATA PER I MENU (GIOCATORI, GESTIONE, OPZIONI)
+ * ========================================================================== */
+function createMenuHeaderBar(titleText, subtitleText = "", rightElement = null) {
+  const bar = document.createElement("div");
+  bar.className = "menu-header-bar";
+
+  const leftSlot = document.createElement("div");
+  leftSlot.className = "menu-header-slot-left";
+
+  const titleWrap = document.createElement("h2");
+  titleWrap.className = "menu-header-title";
+  titleWrap.textContent = titleText;
+  if (subtitleText) {
+    const sub = document.createElement("span");
+    sub.className = "menu-header-subtitle";
+    sub.textContent = subtitleText;
+    titleWrap.appendChild(sub);
+  }
+
+  const rightSlot = document.createElement("div");
+  rightSlot.className = "menu-header-slot-right";
+  if (rightElement) rightSlot.appendChild(rightElement);
+
+  bar.append(leftSlot, titleWrap, rightSlot);
+  return bar;
+}
+
+/* ==========================================================================
  * RENDERING INTERFACCIA
  * ========================================================================== */
 function renderTopAndBottomBars() {
@@ -806,10 +805,28 @@ function renderTopAndBottomBars() {
   const btnOpzioni = document.getElementById("nav-opzioni");
   const btnAction = document.getElementById("nav-action");
   const bottomBar = document.getElementById("bottom-bar");
+  const mainArea = document.getElementById("main-area");
 
   btnGiocatori.classList.toggle("active-screen", currentScreen === "giocatori");
-  btnGestione.classList.toggle("active-screen", currentScreen === "gestione");
+  btnGestione.classList.toggle(
+    "active-screen",
+    currentScreen === "gestione" || currentScreen === "statistiche" || currentScreen === "splid"
+  );
   btnOpzioni.classList.toggle("active-screen", currentScreen === "opzioni");
+
+  // Cornice colorata per le 3 schermate non di partita
+  mainArea.classList.remove("frame-giocatori", "frame-gestione", "frame-opzioni");
+  if (currentScreen === "giocatori") {
+    mainArea.classList.add("frame-giocatori");
+  } else if (
+    currentScreen === "gestione" ||
+    currentScreen === "statistiche" ||
+    currentScreen === "splid"
+  ) {
+    mainArea.classList.add("frame-gestione");
+  } else if (currentScreen === "opzioni") {
+    mainArea.classList.add("frame-opzioni");
+  }
 
   const isMenuScreen = currentScreen !== "game";
   btnAction.classList.remove("action-start", "action-stop");
@@ -830,7 +847,6 @@ function renderTopAndBottomBars() {
     }
   }
 
-  // La Barra dei giochi scompare solo nella schermata "Giocatori"
   bottomBar.classList.toggle("hidden", currentScreen === "giocatori");
 
   document
@@ -843,17 +859,7 @@ function renderTopAndBottomBars() {
 
 function renderGiocatoriScreen(container) {
   const wrap = document.createElement("div");
-  wrap.className = "players-screen";
-
-  const topRow = document.createElement("div");
-  topRow.className = "players-topbar";
-
-  const title = document.createElement("h2");
-  title.className = "section-title";
-  title.textContent =
-    selectedPlayerIds.size > 0
-      ? `Anagrafica (${selectedPlayerIds.size} selezionat${selectedPlayerIds.size === 1 ? "o" : "i"})`
-      : `Anagrafica (${appState.activePlayers.length})`;
+  wrap.className = "menu-screen";
 
   const addBtn = document.createElement("button");
   addBtn.type = "button";
@@ -862,8 +868,8 @@ function renderGiocatoriScreen(container) {
   addBtn.textContent = "+";
   addBtn.onclick = openAddPlayerDialog;
 
-  topRow.append(title, addBtn);
-  wrap.appendChild(topRow);
+  // Titolo centrato senza parentesi col numero
+  wrap.appendChild(createMenuHeaderBar("Anagrafica", "", addBtn));
 
   const hint = document.createElement("p");
   hint.className = "players-hint";
@@ -901,7 +907,6 @@ function renderGiocatoriScreen(container) {
         row.appendChild(chk);
       }
 
-      // Gestione pressione prolungata (long-press) + tocco semplice
       let pressTimer = null;
       let startX = 0;
       let startY = 0;
@@ -963,7 +968,6 @@ function renderGiocatoriScreen(container) {
 
   wrap.appendChild(listBox);
 
-  // Bottoni contestuali in basso in base al numero di flaggati
   const count = selectedPlayerIds.size;
   if (count >= 1) {
     const actionsBar = document.createElement("div");
@@ -1013,7 +1017,6 @@ function renderBriscolaPreview(container) {
     return { label: p ? p.name : `Slot ${idx + 1}`, isMorto: false };
   });
 
-  // Metà alta: tabella punteggi 5 colonne
   const topHalf = document.createElement("div");
   topHalf.className = "briscola-top-half";
   topHalf.innerHTML = `
@@ -1038,16 +1041,15 @@ function renderBriscolaPreview(container) {
     </table>
   `;
 
-  // Metà bassa: scritta + spazio riservato Annulla + 5 carte di schiena + 4 bottoni
+  // Metà bassa aggiornata:
+  // - "Chi ha chiamato chi?" grande al centro e senza sfondo bianco
+  // - 5 carte
+  // - Riga riservata fissa per "Annulla"
+  // - In alto: Vittoria | Sconfitta — In basso: Vittoria 120-0 | Sconfitta 120-0
   const bottomHalf = document.createElement("div");
   bottomHalf.className = "briscola-bottom-half";
   bottomHalf.innerHTML = `
-    <div class="briscola-prompt-row">
-      <span class="briscola-prompt">Chi ha chiamato chi?</span>
-      <div class="annulla-slot">
-        <button type="button" class="w2k-btn invisible">Annulla</button>
-      </div>
-    </div>
+    <div class="briscola-prompt-center game-free-text">Chi ha chiamato chi?</div>
     <div class="cards-5-row">
       ${slotHeaders
         .map(
@@ -1059,10 +1061,13 @@ function renderBriscolaPreview(container) {
         )
         .join("")}
     </div>
+    <div class="annulla-reserved-row">
+      <button type="button" class="w2k-btn invisible">Annulla</button>
+    </div>
     <div class="outcome-grid">
-      <button type="button" class="outcome-btn v120" disabled>Vittoria 120-0</button>
       <button type="button" class="outcome-btn v" disabled>Vittoria</button>
       <button type="button" class="outcome-btn s" disabled>Sconfitta</button>
+      <button type="button" class="outcome-btn v120" disabled>Vittoria 120-0</button>
       <button type="button" class="outcome-btn s120" disabled>Sconfitta 120-0</button>
     </div>
   `;
@@ -1092,7 +1097,7 @@ function renderCavalliPreview(container) {
           .join("")}
       </div>
       <div class="cavalli-start-col">
-        <span class="giocano-label">Giocano 0</span>
+        <span class="giocano-label game-free-text">Giocano 0</span>
         <button type="button" class="hand-start-btn" disabled>Inizia</button>
       </div>
     </div>
@@ -1108,58 +1113,64 @@ function renderGestionePlaceholder(container) {
   const gameTitle = currentGame === "briscola" ? "Briscola a 5" : "Cavalli";
   const tappaNum = currentGame === "briscola" ? "Tappa 2" : "Tappa 3";
   const wrap = document.createElement("div");
-  wrap.className = "screen-wrap";
-  wrap.innerHTML = `
-    <div class="w2k-box">
-      <div class="section-header">
-        <h2 class="section-title">Gestione — ${gameTitle}</h2>
-      </div>
-      <p style="margin:10px 0 4px;">
-        Questa schermata segue già il gioco selezionato nella Barra dei giochi in basso
-        (prova a toccare <strong>Briscola a 5</strong> o <strong>Cavalli</strong> qui sotto).
-      </p>
-      <p style="margin:6px 0 0;color:#555;font-size:13px;">
-        Verrà completata nella <strong>${tappaNum}</strong>.
-      </p>
-    </div>
+  wrap.className = "menu-screen";
+
+  wrap.appendChild(createMenuHeaderBar("Gestione", gameTitle));
+
+  const box = document.createElement("div");
+  box.className = "w2k-box";
+  box.innerHTML = `
+    <p style="margin:6px 0 4px;">
+      Questa schermata segue il gioco selezionato nella Barra dei giochi in basso.
+    </p>
+    <p style="margin:6px 0 0;color:#555;font-size:13px;">
+      Verrà completata nella <strong>${tappaNum}</strong>.
+    </p>
   `;
+  wrap.appendChild(box);
   container.appendChild(wrap);
 }
 
 function renderOpzioniPlaceholder(container) {
   const gameTitle = currentGame === "briscola" ? "Briscola a 5" : "Cavalli";
   const wrap = document.createElement("div");
-  wrap.className = "screen-wrap";
-  wrap.innerHTML = `
-    <div class="w2k-box">
-      <div class="section-header">
-        <h2 class="section-title">Opzioni — ${gameTitle}</h2>
-      </div>
-      <p style="margin:8px 0;font-size:13px;">
-        Sfondi, font e bottone <strong>Sincronizza</strong> arriveranno nelle Tappe 4 e 6.
-      </p>
-      <div style="font-size:12.5px;color:#333;">
-        <div><strong>Eventi nel log locale:</strong> ${eventLog.length}</div>
-        <div><strong>ID dispositivo:</strong> <code>${deviceId}</code></div>
-        <div><strong>Storage persistente:</strong> ${storagePersisted ? "Attivo" : "Standard browser"}</div>
-      </div>
-    </div>
+  wrap.className = "menu-screen";
 
-    <div class="w2k-box">
-      <div class="section-header">
-        <h3 class="section-title" style="font-size:13.5px;">Anteprima a colori carte SVG (verifica Tappa 1)</h3>
-      </div>
-      <div class="svg-preview-grid">
-        <div class="card-slot">${CardsSVG.renderCardBackSVG({ label: "Mario" })}</div>
-        <div class="card-slot">${CardsSVG.renderCavalloCardSVG("coppe")}</div>
-        <div class="card-slot">${CardsSVG.renderCavalloCardSVG("denari")}</div>
-        <div class="card-slot">${CardsSVG.renderCavalloCardSVG("spade")}</div>
-        <div class="card-slot">${CardsSVG.renderCavalloCardSVG("bastoni")}</div>
-      </div>
-    </div>
+  wrap.appendChild(createMenuHeaderBar("Opzioni", gameTitle));
 
-    <div class="version-note">Versione app: ${APP_VERSION}</div>
+  const infoBox = document.createElement("div");
+  infoBox.className = "w2k-box";
+  infoBox.innerHTML = `
+    <p style="margin:4px 0 8px;font-size:13px;">
+      Sfondi, font e bottone <strong>Sincronizza</strong> arriveranno nelle Tappe 4 e 6.
+    </p>
+    <div style="font-size:12.5px;color:#333;">
+      <div><strong>Eventi nel log locale:</strong> ${eventLog.length}</div>
+      <div><strong>ID dispositivo:</strong> <code>${deviceId}</code></div>
+      <div><strong>Storage persistente:</strong> ${storagePersisted ? "Attivo" : "Standard browser"}</div>
+    </div>
   `;
+  wrap.appendChild(infoBox);
+
+  const previewBox = document.createElement("div");
+  previewBox.className = "w2k-box";
+  previewBox.innerHTML = `
+    <h3 class="section-title" style="margin-bottom:6px;">Verifica caricamento immagini (./img/)</h3>
+    <div class="svg-preview-grid">
+      <div class="card-slot">${CardsSVG.renderCardBackSVG({ label: "Mario" })}</div>
+      <div class="card-slot">${CardsSVG.renderCavalloCardSVG("coppe")}</div>
+      <div class="card-slot">${CardsSVG.renderCavalloCardSVG("denari")}</div>
+      <div class="card-slot">${CardsSVG.renderCavalloCardSVG("spade")}</div>
+      <div class="card-slot">${CardsSVG.renderCavalloCardSVG("bastoni")}</div>
+    </div>
+  `;
+  wrap.appendChild(previewBox);
+
+  const ver = document.createElement("div");
+  ver.className = "version-note";
+  ver.textContent = `Versione app: ${APP_VERSION}`;
+  wrap.appendChild(ver);
+
   container.appendChild(wrap);
 }
 
@@ -1189,7 +1200,6 @@ function render() {
  * EVENTI BARRE FISSE E AVVIO APPLICAZIONE
  * ========================================================================== */
 function bindNavigationEvents() {
-  // Icone SVG fisse della Barra dei giochi
   document.getElementById("art-briscola").innerHTML = CardsSVG.renderBriscolaFanSVG();
   document.getElementById("art-cavalli").innerHTML = CardsSVG.renderGallopingHorseSVG();
 
@@ -1209,7 +1219,6 @@ function bindNavigationEvents() {
     }
   };
 
-  // Tocco sui due bottoni quadrati della Barra dei giochi
   const onSelectGameTab = (targetGame) => {
     if (currentScreen === "splid") {
       navigateTo("game", targetGame);
@@ -1227,7 +1236,6 @@ function bindNavigationEvents() {
   document.getElementById("tab-briscola").onclick = () => onSelectGameTab("briscola");
   document.getElementById("tab-cavalli").onclick = () => onSelectGameTab("cavalli");
 
-  // Impedisce lo zoom con doppio tocco su iOS/Safari
   document.addEventListener(
     "dblclick",
     (e) => {

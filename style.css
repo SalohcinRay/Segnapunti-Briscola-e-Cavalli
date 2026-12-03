@@ -16,6 +16,10 @@
   --w2k-purple: #6a1b9a;
   --w2k-selection: #cfe0f5;
 
+  --border-giocatori: #2e8b3c;
+  --border-gestione: #e67e00;
+  --border-opzioni: #cc1f1f;
+
   --font-sans: Tahoma, "DejaVu Sans", Verdana, sans-serif;
   --font-arial: Arimo, Arial, "Liberation Sans", sans-serif;
   --font-times: Tinos, "Times New Roman", "Liberation Serif", serif;
@@ -90,14 +94,13 @@ input, textarea {
 
 .w2k-btn:active:not(:disabled),
 .menu-btn:active:not(:disabled),
-.menu-btn.active-screen,
-.game-tab-btn.active {
+.menu-btn.active-screen {
   border-top: 1.5px solid var(--w2k-dark);
   border-left: 1.5px solid var(--w2k-dark);
   border-right: 1.5px solid var(--w2k-light);
   border-bottom: 1.5px solid var(--w2k-light);
   box-shadow: inset 1px 1px 0 var(--w2k-shadow), inset -1px -1px 0 var(--w2k-mid-light);
-  background-color: #c7c3ba;
+  background-color: #c4c0b7;
 }
 
 .w2k-btn:disabled,
@@ -107,29 +110,35 @@ input, textarea {
   cursor: default;
 }
 
-/* MENU PRINCIPALE IN ALTO */
+/* 1. MENU PRINCIPALE IN ALTO: 4 bottoni di identica larghezza = 100% schermo */
 .top-bar {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px 4px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  padding: 0;
+  width: 100%;
   background-color: var(--w2k-bg);
   border-bottom: 1.5px solid var(--w2k-shadow);
-  box-shadow: 0 1px 0 var(--w2k-light);
   flex-shrink: 0;
   z-index: 10;
 }
 
 .menu-btn {
-  padding: 5px 6px;
-  font-size: 12.5px;
-  font-weight: 600;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border-radius: 2px;
+  padding: 7px 2px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
   white-space: nowrap;
-  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .menu-btn-right {
-  margin-left: auto;
+  margin-left: 0;
 }
 
 .menu-btn.action-start {
@@ -140,7 +149,7 @@ input, textarea {
   color: var(--w2k-red);
 }
 
-/* AREA CENTRALE */
+/* 6. AREA CENTRALE E BORDI COLORATI PER LE SCHERMATE MENU */
 .main-area {
   flex: 1 1 auto;
   min-height: 0;
@@ -150,9 +159,22 @@ input, textarea {
   display: flex;
   flex-direction: column;
   background-color: var(--w2k-bg);
+  border: 0 solid transparent;
 }
 
-/* BARRA DEI GIOCHI IN BASSO */
+.main-area.frame-giocatori {
+  border: 4px solid var(--border-giocatori);
+}
+
+.main-area.frame-gestione {
+  border: 4px solid var(--border-gestione);
+}
+
+.main-area.frame-opzioni {
+  border: 4px solid var(--border-opzioni);
+}
+
+/* 3. BARRA DEI GIOCHI IN BASSO: selezione molto più netta e visibile */
 .bottom-bar {
   background-color: #ffffff;
   padding: 5px;
@@ -177,11 +199,25 @@ input, textarea {
   justify-content: center;
   padding: 8px 6px;
   gap: 6px;
-  background-color: #d8d5ce;
+  background-color: #e2dfd8;
+  opacity: 0.72;
+  transition: none;
 }
 
+/* Stato premuto/incavato netto: fondo più scuro a scacchiera fine W2K, ombra interna profonda e bordo blu scuro */
 .game-tab-btn.active {
-  background-color: #c2beb5;
+  opacity: 1;
+  background-color: #beb9ae;
+  background-image: radial-gradient(#aba598 1px, transparent 0);
+  background-size: 4px 4px;
+  border-top: 3px solid #2b2b2b;
+  border-left: 3px solid #2b2b2b;
+  border-right: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+  box-shadow:
+    inset 3px 3px 6px rgba(0, 0, 0, 0.42),
+    inset 0 0 0 2px #0a246a;
+  transform: translateY(1px);
 }
 
 .game-tab-art {
@@ -192,27 +228,75 @@ input, textarea {
   justify-content: center;
 }
 
-.game-tab-art svg {
+.game-tab-art svg,
+.game-tab-art img {
   width: 100%;
   height: 100%;
+  object-fit: contain;
   display: block;
+  pointer-events: none;
 }
 
 .game-tab-label {
   font-size: 14px;
   font-weight: 700;
-  color: #111111;
+  color: #333333;
   letter-spacing: 0.1px;
 }
 
-/* PANNELLI INTERNI E INTESTAZIONI SCHERMATE MENU */
-.screen-wrap {
-  padding: 8px;
+.game-tab-btn.active .game-tab-label {
+  color: #0a246a;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* 4 & 5. INTESTAZIONE UNIFICATA E CENTRATA PER GIOCATORI, GESTIONE, OPZIONI */
+.menu-screen {
+  height: 100%;
   display: flex;
   flex-direction: column;
+  padding: 8px;
   gap: 8px;
-  flex: 1 1 auto;
-  min-height: 0;
+  font-family: var(--font-sans);
+}
+
+.menu-header-bar {
+  display: grid;
+  grid-template-columns: 38px 1fr 38px;
+  align-items: center;
+  min-height: 34px;
+  padding-bottom: 5px;
+  border-bottom: 1.5px solid var(--w2k-shadow);
+  box-shadow: 0 1px 0 var(--w2k-light);
+  flex-shrink: 0;
+}
+
+.menu-header-slot-left {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.menu-header-slot-right {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.menu-header-title {
+  margin: 0;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--w2k-text);
+  letter-spacing: 0.2px;
+}
+
+.menu-header-subtitle {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--w2k-muted);
+  margin-top: 1px;
 }
 
 .w2k-box {
@@ -225,40 +309,15 @@ input, textarea {
   border-radius: 2px;
 }
 
-.section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--w2k-shadow);
-}
-
 .section-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
 }
 
 /* MENU GIOCATORI */
-.players-screen {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  padding: 8px;
-  gap: 8px;
-  font-family: var(--font-sans);
-}
-
-.players-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .players-add-btn {
-  width: 36px;
+  width: 34px;
   height: 32px;
   font-size: 20px;
   line-height: 1;
@@ -273,6 +332,7 @@ input, textarea {
   font-size: 12px;
   color: var(--w2k-muted);
   margin: 0;
+  text-align: center;
 }
 
 .players-list-box {
@@ -337,7 +397,7 @@ input, textarea {
   font-size: 13.5px;
 }
 
-/* ANTEPRIMA STRUTTURALE BRISCOLA E CAVALLI (TAPPA 1) */
+/* 2, 7, 8, 9. SCHERMATA BRISCOLA A 5 E CARTE CON SUPPORTO PNG/JPEG */
 .briscola-layout {
   flex: 1 1 auto;
   min-height: 0;
@@ -348,8 +408,8 @@ input, textarea {
 }
 
 .briscola-top-half {
-  flex: 1 1 50%;
-  min-height: 110px;
+  flex: 1 1 48%;
+  min-height: 105px;
   overflow-y: auto;
   background-color: #ffffff;
   border-top: 1.5px solid var(--w2k-dark);
@@ -390,40 +450,31 @@ input, textarea {
 }
 
 .briscola-bottom-half {
-  flex: 1 1 50%;
+  flex: 1 1 52%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 4px;
-  padding: 4px 2px;
+  padding: 2px;
 }
 
-.briscola-prompt-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 28px;
-  gap: 6px;
+/* 7 & 8. Scritta grande al centro, SENZA sfondo bianco (vale per tutte le scritte di gioco) */
+.game-free-text {
+  background: transparent !important;
+  color: #111111;
+  text-shadow:
+    -1px -1px 0 rgba(255, 255, 255, 0.85),
+     1px -1px 0 rgba(255, 255, 255, 0.85),
+    -1px  1px 0 rgba(255, 255, 255, 0.85),
+     1px  1px 0 rgba(255, 255, 255, 0.85);
 }
 
-.briscola-prompt {
-  font-weight: 700;
-  font-size: 13.5px;
-  background-color: rgba(255, 255, 255, 0.88);
-  padding: 2px 6px;
-  border-radius: 2px;
-}
-
-.annulla-slot {
-  min-width: 74px;
-  height: 28px;
-  display: flex;
-  justify-content: flex-end;
-}
-
-.annulla-slot .w2k-btn.invisible {
-  visibility: hidden;
-  pointer-events: none;
+.briscola-prompt-center {
+  text-align: center;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.15;
+  padding: 2px 0;
 }
 
 .cards-5-row {
@@ -433,17 +484,113 @@ input, textarea {
   align-items: center;
 }
 
+/* Contenitore carta (funziona sia con PNG/JPEG dell'utente sia col fallback SVG) */
 .card-slot {
   width: 100%;
   aspect-ratio: 100 / 175;
   position: relative;
-  border-radius: 4px;
+  border-radius: 5px;
+  overflow: hidden;
 }
 
-.card-slot svg {
+.card-visual {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.card-custom-img,
+.card-fallback-svg {
   width: 100%;
   height: 100%;
   display: block;
+}
+
+.card-custom-img {
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.card-fallback-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Fascetta diagonale con il nome del giocatore sopra la carta */
+.card-diagonal-ribbon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 136%;
+  transform: translate(-50%, -50%) rotate(-52deg);
+  background-color: rgba(253, 251, 245, 0.93);
+  border-top: 1px solid #3a3228;
+  border-bottom: 1px solid #3a3228;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 2px 4px;
+  color: #111111;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.card-diagonal-ribbon.morto {
+  color: var(--w2k-red);
+}
+
+/* Evidenziazione chiamante (rosso), chiamato (giallo), chiamato in mano (bordo rosso + interno giallo) */
+.card-highlight-layer {
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.card-visual.hl-caller .card-highlight-layer {
+  background-color: rgba(220, 20, 20, 0.42);
+  border: 3.5px solid #c40000;
+}
+
+.card-visual.hl-called .card-highlight-layer {
+  background-color: rgba(255, 225, 0, 0.46);
+  border: 3.5px solid #c99700;
+}
+
+.card-visual.hl-both .card-highlight-layer {
+  background-color: rgba(255, 225, 0, 0.52);
+  border: 4px solid #cc0000;
+}
+
+/* Numerino scelte sopra il cavallo */
+.card-count-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background-color: #0a246a;
+  border: 1.5px solid #ffffff;
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+  pointer-events: none;
 }
 
 .card-disabled {
@@ -451,6 +598,25 @@ input, textarea {
   opacity: 0.72;
 }
 
+/* Spazio sempre riservato per il bottone "Annulla" così il layout non si sposta mai */
+.annulla-reserved-row {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.annulla-reserved-row .w2k-btn {
+  padding: 3px 18px;
+  font-size: 12.5px;
+}
+
+.annulla-reserved-row .w2k-btn.invisible {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 9. Griglia 4 bottoni risultato: sopra Vittoria/Sconfitta, sotto 120-0 */
 .outcome-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -466,9 +632,9 @@ input, textarea {
   border: 1.5px solid rgba(0, 0, 0, 0.45);
 }
 
-.outcome-btn.v120 { background-color: var(--w2k-purple); }
 .outcome-btn.v    { background-color: var(--w2k-green); }
 .outcome-btn.s    { background-color: var(--w2k-red); }
+.outcome-btn.v120 { background-color: var(--w2k-purple); }
 .outcome-btn.s120 { background-color: #1a1a1a; }
 
 .outcome-btn:disabled {
@@ -521,13 +687,18 @@ input, textarea {
   gap: 5px;
 }
 
+/* 7. "Giocano 0" senza sfondo bianco */
 .giocano-label {
-  font-size: 12px;
-  font-weight: 700;
-  background-color: rgba(255, 255, 255, 0.9);
-  padding: 2px 5px;
-  border-radius: 2px;
+  font-size: 13px;
+  font-weight: 800;
   white-space: nowrap;
+}
+
+.cavalli-status-line {
+  min-height: 20px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 800;
 }
 
 .hand-start-btn {
@@ -574,7 +745,6 @@ input, textarea {
   font-size: 13.5px;
 }
 
-/* Anteprima Carte SVG in Opzioni (Tappa 1) */
 .svg-preview-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
