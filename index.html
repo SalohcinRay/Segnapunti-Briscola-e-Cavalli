@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=122">
 </head>
 <body>
   <div id="app" class="app-window">
@@ -29,7 +29,11 @@
     </header>
 
     <!-- Area centrale scorrevole -->
-    <main id="main-area" class="main-area"></main>
+    <main id="main-area" class="main-area">
+      <div id="boot-diagnostic" style="padding:16px;font-family:sans-serif;font-size:13px;color:#333;">
+        Caricamento applicazione in corso...
+      </div>
+    </main>
 
     <!-- Barra dei giochi (in basso, scompare solo in Giocatori) -->
     <footer id="bottom-bar" class="bottom-bar" role="navigation" aria-label="Barra dei giochi">
@@ -43,7 +47,7 @@
       </button>
     </footer>
 
-    <!-- Messaggio flash (senza finestra né sfondo, non blocca l'interazione) -->
+    <!-- Messaggio flash -->
     <div id="flash-msg" class="flash-msg" aria-live="polite"></div>
 
     <!-- Popup modale -->
@@ -56,7 +60,64 @@
     </div>
   </div>
 
-  <script src="./cards.js"></script>
-  <script src="./app.js"></script>
+  <!-- Diagnostica immediata: intercetta qualsiasi errore di sintassi, 404 o Service Worker bloccato -->
+  <script>
+    (function () {
+      var errors = [];
+
+      window.__hardResetCache = async function () {
+        try {
+          if ("serviceWorker" in navigator) {
+            var regs = await navigator.serviceWorker.getRegistrations();
+            for (var i = 0; i < regs.length; i++) {
+              await regs[i].unregister();
+            }
+          }
+          if ("caches" in window) {
+            var keys = await caches.keys();
+            for (var j = 0; j < keys.length; j++) {
+              await caches.delete(keys[j]);
+            }
+          }
+        } catch (e) {}
+        window.location.href = window.location.pathname + "?reset=" + Date.now();
+      };
+
+      function showBootError(msg) {
+        errors.push(msg);
+        var box = document.getElementById("boot-diagnostic") || document.getElementById("main-area");
+        if (!box) return;
+        box.innerHTML =
+          '<div style="background:#fff;border:2px solid #c40000;padding:12px;margin:8px;font-family:sans-serif;font-size:13px;line-height:1.4;color:#111;">' +
+          '<strong style="color:#c40000;">Diagnostica avvio:</strong><br>' +
+          errors.join("<br>") +
+          '<br><br><button type="button" onclick="window.__hardResetCache()" style="padding:8px 12px;font-weight:700;cursor:pointer;">Sblocca cache e ricarica</button>' +
+          '</div>';
+      }
+
+      window.addEventListener("error", function (e) {
+        if (e && e.target && e.target.tagName === "SCRIPT") {
+          showBootError("File script non trovato o non caricato: " + (e.target.src || ""));
+        } else if (e && e.message) {
+          showBootError(e.message + " (" + (e.filename || "") + ":" + (e.lineno || "") + ")");
+        }
+      }, true);
+
+      window.addEventListener("unhandledrejection", function (e) {
+        showBootError("Errore Promise: " + (e && e.reason ? (e.reason.message || e.reason) : "sconosciuto"));
+      });
+
+      // Se dopo 2.5 secondi app.js non ha ancora disegnato la schermata, mostra il bottone di sblocco
+      setTimeout(function () {
+        var diag = document.getElementById("boot-diagnostic");
+        if (diag && errors.length === 0) {
+          showBootError("app.js non si è avviato (probabile cache del vecchio Service Worker o file app.js incompleto su GitHub).");
+        }
+      }, 2500);
+    })();
+  </script>
+
+  <script src="./cards.js?v=122"></script>
+  <script src="./app.js?v=122"></script>
 </body>
 </html>
