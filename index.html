@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./style.css?v=140">
+  <link rel="stylesheet" href="./style.css?v=142">
 </head>
 <body>
   <div id="app" class="app-window">
@@ -30,12 +30,12 @@
 
     <!-- Area centrale scorrevole -->
     <main id="main-area" class="main-area">
-      <div id="boot-diagnostic" style="padding:16px;font-family:sans-serif;font-size:13px;color:#333;">
+      <div id="boot-diagnostic" style="padding:16px;font-size:13px;color:#333;">
         Caricamento applicazione in corso...
       </div>
     </main>
 
-    <!-- Barra dei giochi (in basso, scompare solo in Giocatori) -->
+    <!-- Barra dei giochi (in basso, scompare in Giocatori e in Opzioni) -->
     <footer id="bottom-bar" class="bottom-bar" role="navigation" aria-label="Barra dei giochi">
       <button type="button" id="tab-briscola" class="game-tab-btn active">
         <div class="game-tab-art" id="art-briscola"></div>
@@ -83,7 +83,7 @@
         var box = document.getElementById("boot-diagnostic") || document.getElementById("main-area");
         if (!box) return;
         box.innerHTML =
-          '<div style="background:#fff;border:2px solid #c40000;padding:12px;margin:8px;font-family:sans-serif;font-size:13px;line-height:1.4;color:#111;">' +
+          '<div style="background:#fff;border:2px solid #c40000;padding:12px;margin:8px;font-size:13px;line-height:1.4;color:#111;">' +
           '<strong style="color:#c40000;">Diagnostica avvio:</strong><br>' +
           errors.join("<br>") +
           '<br><br><button type="button" onclick="window.__hardResetCache()" style="padding:8px 12px;font-weight:700;cursor:pointer;">Sblocca cache e ricarica</button>' +
@@ -104,7 +104,7 @@
     })();
   </script>
 
-  <script src="./cards.js?v=140"></script>
-  <script src="./app.js?v=140"></script>
+  <script src="./cards.js?v=142"></script>
+  <script src="./app.js?v=142"></script>
 </body>
 </html>

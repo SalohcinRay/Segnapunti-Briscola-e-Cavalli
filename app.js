@@ -7,7 +7,7 @@ const URL_APPS_SCRIPT = "";
 /* ==========================================================================
  * VERSIONE APP E ATTIVAZIONE PROGRESSIVA TAPPE
  * ========================================================================== */
-const APP_VERSION = "1.4.0 (Tappa 4)";
+const APP_VERSION = "1.4.2 (Tappa 4 rev2)";
 const SCHEMA_VERSION = 1;
 
 const FEATURES = {
@@ -71,10 +71,11 @@ const FONT_OPTIONS = [
   { id: "courier", label: "Courier New", cssVar: "var(--font-courier)" }
 ];
 
-// Preferenze grafiche salvate solo localmente su questo telefono (mai nel log)
+// Preferenze salvate solo localmente sul singolo telefono (sfondi per gioco + font unico per tutta l'app)
 let gamePrefs = {
-  briscola: { bgId: "grigio", customPhoto: null, fontId: "sans" },
-  cavalli: { bgId: "grigio", customPhoto: null, fontId: "sans" }
+  appFontId: "sans",
+  briscola: { bgId: "grigio", customPhoto: null },
+  cavalli: { bgId: "grigio", customPhoto: null }
 };
 
 function formatEuro(cents, withPlus = false) {
@@ -155,7 +156,6 @@ function isReservedMortoName(name) {
   return norm === "morto" || norm === "-| morto |-";
 }
 
-// Ridimensiona un'immagine scelta dalla galleria sul telefono prima di salvarla in IndexedDB
 function resizeImageFileToDataUrl(file, maxSide = 1080, quality = 0.8) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -355,6 +355,12 @@ async function loadLocalGamePrefs() {
     if (cPref && typeof cPref === "object") {
       gamePrefs.cavalli = { ...gamePrefs.cavalli, ...cPref };
     }
+    const savedFont = await idbGet("prefs", "options_global_font");
+    if (typeof savedFont === "string" && savedFont) {
+      gamePrefs.appFontId = savedFont;
+    } else if (bPref && bPref.fontId) {
+      gamePrefs.appFontId = bPref.fontId;
+    }
   } catch (err) {
     console.warn("Impossibile caricare le preferenze grafiche:", err);
   }
@@ -364,7 +370,16 @@ async function saveLocalGamePref(gameKey) {
   try {
     await idbPut("prefs", `options_${gameKey}`, gamePrefs[gameKey]);
   } catch (err) {
-    console.warn("Impossibile salvare le preferenze grafiche:", err);
+    console.warn("Impossibile salvare lo sfondo:", err);
+  }
+}
+
+async function saveGlobalFontPref(fontId) {
+  gamePrefs.appFontId = fontId;
+  try {
+    await idbPut("prefs", "options_global_font", fontId);
+  } catch (err) {
+    console.warn("Impossibile salvare il font globale:", err);
   }
 }
 
@@ -527,7 +542,6 @@ function rebuildState(events) {
 
   const playersById = new Map();
 
-  // Tracciamento completo partite di Briscola (anche passate, per Statistiche)
   const briscolaMatchesById = new Map();
   const briscolaMatchOrder = [];
 
@@ -542,7 +556,6 @@ function rebuildState(events) {
     winnerSlots: []
   };
 
-  // Tracciamento Cavalli (sessione corrente + tutte le mani valide per Statistiche)
   const allValidCavalliHands = [];
 
   const cavalli = {
@@ -616,7 +629,6 @@ function rebuildState(events) {
     cavalli.sessionBalances = balances;
   }
 
-  // Splid (predisposto per Tappa 5)
   const splid = {
     historicalBalances: {},
     lastSessionId: null,
@@ -722,7 +734,6 @@ function rebuildState(events) {
         break;
       }
 
-      /* --- EVENTI BRISCOLA --- */
       case "BRISCOLA_SLOT_SET": {
         const idx = Number(d.slotIndex);
         if (idx >= 0 && idx < 5) {
@@ -744,7 +755,6 @@ function rebuildState(events) {
       }
 
       case "BRISCOLA_START": {
-        // Se si avvia una nuova partita mentre una precedente risultava non chiusa, la precedente si chiude
         if (briscola.currentMatchId && briscolaMatchesById.has(briscola.currentMatchId)) {
           briscolaMatchesById.get(briscola.currentMatchId).manuallyEnded = true;
         }
@@ -786,10 +796,8 @@ function rebuildState(events) {
         break;
       }
 
-      case "BRISCOLA_HAND_VOID": {
-        // Già gestito tramite voidedEventIds in evaluateBriscolaMatchRecord
+      case "BRISCOLA_HAND_VOID":
         break;
-      }
 
       case "BRISCOLA_END": {
         const mId = d.matchId || briscola.currentMatchId;
@@ -799,7 +807,6 @@ function rebuildState(events) {
         break;
       }
 
-      /* --- EVENTI CAVALLI --- */
       case "CAVALLI_ROSTER_ADD": {
         const pid = resolvePlayerId(d.playerId);
         if (pid && !cavalli.roster.includes(pid)) {
@@ -898,7 +905,6 @@ function rebuildState(events) {
         break;
       }
 
-      /* --- EVENTI SPLID --- */
       case "SPLID_PAYMENT": {
         if (!voidedEventIds.has(ev.id)) {
           const amount = Math.trunc(Number(d.cents) || 0);
@@ -914,7 +920,6 @@ function rebuildState(events) {
     }
   }
 
-  // Calcolo stato partita corrente di Briscola
   if (briscola.currentMatchId && briscolaMatchesById.has(briscola.currentMatchId)) {
     const curRec = briscolaMatchesById.get(briscola.currentMatchId);
     const evalCur = evaluateBriscolaMatchRecord(curRec, voidedEventIds, resolvePlayerId);
@@ -925,11 +930,8 @@ function rebuildState(events) {
     briscola.inProgress = evalCur.inProgress;
   }
 
-  // =========================================================================
-  // CALCOLO STATISTICHE BRISCOLA A 5 (escluso Morto; escluso chi ha 0 mani)
-  // =========================================================================
+  // Statistiche Briscola a 5
   const briscolaStatsMap = new Map();
-
   function getOrCreateBriscolaStat(pid) {
     let st = briscolaStatsMap.get(pid);
     if (!st) {
@@ -999,7 +1001,6 @@ function rebuildState(events) {
       getOrCreateBriscolaStat(pid).matchesPlayed += 1;
     }
 
-    // Se la partita si è conclusa per raggiungimento soglia, assegna la vittoria ai giocatori negli slot vincenti
     if (evalM.winnerSlots.length > 0) {
       const lastHand = evalM.activeHands[evalM.activeHands.length - 1];
       const winnerIdsSet = new Set();
@@ -1015,11 +1016,8 @@ function rebuildState(events) {
     }
   }
 
-  // =========================================================================
-  // CALCOLO STATISTICHE CAVALLI (mani giocate, mani vinte, euro totali)
-  // =========================================================================
+  // Statistiche Cavalli
   const cavalliStatsMap = new Map();
-
   function getOrCreateCavalliStat(pid) {
     let st = cavalliStatsMap.get(pid);
     if (!st) {
@@ -1037,7 +1035,6 @@ function rebuildState(events) {
   }
 
   for (const ch of allValidCavalliHands) {
-    // Merge scelte per giocatore risolto (nel caso raro in cui due giocatori fusi fossero nella stessa corsa storica)
     const perPlayerParticipation = new Map();
     for (const [rawPid, suit] of Object.entries(ch.choices || {})) {
       if (!suit) continue;
@@ -1062,7 +1059,6 @@ function rebuildState(events) {
     }
   }
 
-  // Pulizia sicurezza: rimuove dal roster eventuali giocatori eliminati
   cavalli.roster = cavalli.roster.filter((pid) => {
     const p = playersById.get(pid);
     return Boolean(p && !p.deleted && !p.mergedInto);
@@ -1115,11 +1111,10 @@ function getBriscolaSlotDisplay(slotValue, fallbackText = "") {
 }
 
 /* ==========================================================================
- * STATO UI LOCALE DI GIOCO, ORDINAMENTO STATISTICHE, NAVIGAZIONE E POPUP
+ * STATO UI LOCALE DI GIOCO, NAVIGAZIONE E TASTO INDIETRO DIRETTO ALLA PARTITA
  * ========================================================================== */
 let currentGame = "briscola";
 let currentScreen = "game";
-let navStack = [];
 
 let briscolaStatsSort = "points_desc";
 let cavalliStatsSort = "euros_desc";
@@ -1350,9 +1345,6 @@ function showInputPopup({ title, label, initialValue = "", suggestions = [], val
 
 function navigateTo(nextScreen, nextGame = currentGame) {
   if (nextScreen === currentScreen && nextGame === currentGame) return;
-  navStack.push({ screen: currentScreen, game: currentGame });
-  if (navStack.length > 30) navStack.shift();
-
   if (currentScreen === "giocatori" && nextScreen !== "giocatori") {
     selectedPlayerIds.clear();
   }
@@ -1364,12 +1356,11 @@ function navigateTo(nextScreen, nextGame = currentGame) {
 
 function armBackGuard() {
   try {
-    if (!history.state || !history.state.segnapuntiGuard) {
-      history.pushState({ segnapuntiGuard: true }, "");
-    }
+    history.pushState({ segnapuntiGuard: true }, "");
   } catch (_) {}
 }
 
+// Tasto Indietro di Android: chiude popup/selezione attiva, altrimenti riporta SEMPRE direttamente alla partita
 window.addEventListener("popstate", () => {
   if (activeModalCancel) {
     activeModalCancel();
@@ -1382,36 +1373,31 @@ window.addEventListener("popstate", () => {
     armBackGuard();
     return;
   }
-  if (navStack.length > 0) {
-    const prev = navStack.pop();
-    currentScreen = prev.screen;
-    currentGame = prev.game;
+  if (currentScreen !== "game") {
+    currentScreen = "game";
     render();
   }
   armBackGuard();
 });
 
 /* ==========================================================================
- * APPLICAZIONE TEMA GRAFICO (SFONDO E FONT) ALL'AREA CENTRALE DI GIOCO
+ * APPLICAZIONE FONT A TUTTA L'APP E SFONDO AL TAVOLO DEL GIOCO SELEZIONATO
  * ========================================================================== */
-function applyGameVisualPrefsToMainArea(mainEl) {
-  // Rimuove tutte le classi di sfondo precedenti
+function applyVisualPrefs(mainEl) {
+  // 1) Font unico globale applicato a tutta l'app (:root -> --app-font)
+  const fontOpt = FONT_OPTIONS.find((f) => f.id === gamePrefs.appFontId) || FONT_OPTIONS[0];
+  document.documentElement.style.setProperty("--app-font", fontOpt.cssVar);
+
+  // 2) Sfondo tavolo applicato solo quando siamo nella schermata di gioco
   for (const pat of BG_PATTERNS) {
     mainEl.classList.remove(pat.cssClass);
   }
   mainEl.classList.remove("bg-pat-custom-photo", "dark-game-bg");
   mainEl.style.backgroundImage = "";
 
-  // Sfondi e font valgono solo per la schermata di gioco (le schermate menu restano sobrie e uniformi)
-  if (currentScreen !== "game") {
-    mainEl.style.setProperty("--game-font", "var(--font-sans)");
-    return;
-  }
+  if (currentScreen !== "game") return;
 
   const pref = gamePrefs[currentGame] || gamePrefs.briscola;
-  const fontOpt = FONT_OPTIONS.find((f) => f.id === pref.fontId) || FONT_OPTIONS[0];
-  mainEl.style.setProperty("--game-font", fontOpt.cssVar);
-
   if (pref.bgId === "custom" && pref.customPhoto) {
     mainEl.classList.add("bg-pat-custom-photo", "dark-game-bg");
     mainEl.style.backgroundImage = `url("${pref.customPhoto}")`;
@@ -1586,7 +1572,7 @@ function openMergePlayersFlow() {
 }
 
 /* ==========================================================================
- * LOGICA COMPLETA BRISCOLA A 5 (con fix "Annulla ultima mano")
+ * LOGICA BRISCOLA A 5
  * ========================================================================== */
 async function handleBriscolaStartOrStop() {
   const b = appState.briscola;
@@ -1809,7 +1795,6 @@ async function updateBriscolaTargetScore(newTarget) {
   await appendEvent("BRISCOLA_TARGET_SET", { targetScore: parsed });
 }
 
-// Fix incluso: funziona anche dopo che la partita è terminata (e se si era chiusa per soglia la riapre)
 function handleBriscolaUndoLastHand() {
   const b = appState.briscola;
   if (!b.currentMatchId || b.hands.length === 0) return;
@@ -1835,7 +1820,7 @@ function handleBriscolaUndoLastHand() {
 }
 
 /* ==========================================================================
- * LOGICA COMPLETA CAVALLI (con fix "Annulla ultima mano")
+ * LOGICA CAVALLI
  * ========================================================================== */
 async function handleCavalliStartOrStop() {
   const c = appState.cavalli;
@@ -2102,7 +2087,6 @@ async function handleCavalliRemoveFromRoster(playerId) {
   await appendEvent("CAVALLI_ROSTER_REMOVE", { playerId });
 }
 
-// Fix incluso: permette di stornare l'ultima corsa dell'ultima sessione anche a sessione terminata
 function handleCavalliUndoLastHand() {
   const c = appState.cavalli;
   if (!c.currentSessionId) return;
@@ -2163,14 +2147,15 @@ function handleCavalliUndoLastHand() {
 }
 
 /* ==========================================================================
- * HELPER INTESTAZIONE UNIFICATA PER I MENU
+ * HELPER INTESTAZIONE UNIFICATA PER I MENU (supporta leftElement e rightElement)
  * ========================================================================== */
-function createMenuHeaderBar(titleText, subtitleText = "", rightElement = null) {
+function createMenuHeaderBar(titleText, subtitleText = "", rightElement = null, leftElement = null) {
   const bar = document.createElement("div");
   bar.className = "menu-header-bar";
 
   const leftSlot = document.createElement("div");
   leftSlot.className = "menu-header-slot-left";
+  if (leftElement) leftSlot.appendChild(leftElement);
 
   const titleWrap = document.createElement("h2");
   titleWrap.className = "menu-header-title";
@@ -2188,6 +2173,15 @@ function createMenuHeaderBar(titleText, subtitleText = "", rightElement = null) 
 
   bar.append(leftSlot, titleWrap, rightSlot);
   return bar;
+}
+
+function createBackToGestioneButton() {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "w2k-btn submenu-back-btn";
+  btn.textContent = "‹ Gestione";
+  btn.onclick = () => navigateTo("gestione", currentGame);
+  return btn;
 }
 
 /* ==========================================================================
@@ -2221,7 +2215,7 @@ function renderTopAndBottomBars() {
     mainArea.classList.add("frame-opzioni");
   }
 
-  applyGameVisualPrefsToMainArea(mainArea);
+  applyVisualPrefs(mainArea);
 
   const isMenuScreen = currentScreen !== "game";
   btnAction.classList.remove("action-start", "action-stop");
@@ -2242,7 +2236,11 @@ function renderTopAndBottomBars() {
     }
   }
 
-  bottomBar.classList.toggle("hidden", currentScreen === "giocatori");
+  // Barra dei giochi nascosta sia in "Giocatori" sia in "Opzioni"
+  bottomBar.classList.toggle(
+    "hidden",
+    currentScreen === "giocatori" || currentScreen === "opzioni"
+  );
 
   document
     .getElementById("tab-briscola")
@@ -2255,6 +2253,7 @@ function renderTopAndBottomBars() {
 function renderGiocatoriScreen(container) {
   const wrap = document.createElement("div");
   wrap.className = "menu-screen";
+  wrap.style.height = "100%";
 
   const addBtn = document.createElement("button");
   addBtn.type = "button";
@@ -2402,7 +2401,7 @@ function renderGiocatoriScreen(container) {
 }
 
 /* ==========================================================================
- * SCHERMATE DI GIOCO "BRISCOLA A 5" E "CAVALLI"
+ * SCHERMATE DI GIOCO "BRISCOLA A 5" E "CAVALLI" (con barra inferiore e Annulla ultima mano)
  * ========================================================================== */
 function renderBriscolaGameScreen(container) {
   const cards = getCardsRenderer();
@@ -2520,7 +2519,21 @@ function renderBriscolaGameScreen(container) {
   }
   bottomHalf.appendChild(outcomeGrid);
 
-  wrap.append(topHalf, bottomHalf);
+  // Barra inferiore uguale a quella dei Cavalli con "Annulla ultima mano" a sinistra
+  const bottomStrip = document.createElement("div");
+  bottomStrip.className = "game-bottom-strip";
+
+  const canUndoBriscola = Boolean(b.currentMatchId) && b.hands.length > 0;
+  const undoLastBtn = document.createElement("button");
+  undoLastBtn.type = "button";
+  undoLastBtn.className = "w2k-btn strip-undo-btn";
+  undoLastBtn.textContent = "Annulla ultima mano";
+  undoLastBtn.disabled = !canUndoBriscola;
+  undoLastBtn.onclick = handleBriscolaUndoLastHand;
+
+  bottomStrip.appendChild(undoLastBtn);
+
+  wrap.append(topHalf, bottomHalf, bottomStrip);
   container.appendChild(wrap);
 
   requestAnimationFrame(() => {
@@ -2647,8 +2660,23 @@ function renderCavalliGameScreen(container) {
   winnerPrompt.textContent = "Selezionare il cavallo vincente";
   middleBlock.appendChild(winnerPrompt);
 
-  const betBar = document.createElement("div");
-  betBar.className = "cavalli-bet-bar";
+  // Barra inferiore: a sinistra "Annulla ultima mano", a destra "Valore della giocata" + input
+  const bottomStrip = document.createElement("div");
+  bottomStrip.className = "game-bottom-strip";
+
+  const canUndoCavalli =
+    Boolean(c.currentSessionId) &&
+    ((c.inProgress && cavalliHandUI.phase === "awaiting_winner") || c.hands.length > 0);
+
+  const undoLastBtn = document.createElement("button");
+  undoLastBtn.type = "button";
+  undoLastBtn.className = "w2k-btn strip-undo-btn";
+  undoLastBtn.textContent = "Annulla ultima mano";
+  undoLastBtn.disabled = !canUndoCavalli;
+  undoLastBtn.onclick = handleCavalliUndoLastHand;
+
+  const betRightGroup = document.createElement("div");
+  betRightGroup.className = "bet-right-group";
 
   const betLabel = document.createElement("span");
   betLabel.textContent = "Valore della giocata";
@@ -2681,14 +2709,15 @@ function renderCavalliGameScreen(container) {
     handleCavalliBetInputCommit(betInput);
   });
 
-  betBar.append(betLabel, betInput);
+  betRightGroup.append(betLabel, betInput);
+  bottomStrip.append(undoLastBtn, betRightGroup);
 
-  wrap.append(playersArea, middleBlock, betBar);
+  wrap.append(playersArea, middleBlock, bottomStrip);
   container.appendChild(wrap);
 }
 
 /* ==========================================================================
- * MENU "GESTIONE"
+ * MENU "GESTIONE" (senza Annulla ultima mano, con Statistiche ancorato in basso)
  * ========================================================================== */
 function renderGestioneScreen(container) {
   const cards = getCardsRenderer();
@@ -2697,6 +2726,7 @@ function renderGestioneScreen(container) {
     const c = appState.cavalli;
     const wrap = document.createElement("div");
     wrap.className = "menu-screen";
+    wrap.style.height = "100%";
     wrap.appendChild(createMenuHeaderBar("Gestione", "Cavalli"));
 
     const listBox = document.createElement("div");
@@ -2748,18 +2778,7 @@ function renderGestioneScreen(container) {
     wrap.appendChild(listBox);
 
     const btnsCol = document.createElement("div");
-    btnsCol.className = "gestione-buttons-col";
-
-    const canUndoCavalli =
-      Boolean(c.currentSessionId) &&
-      ((c.inProgress && cavalliHandUI.phase === "awaiting_winner") || c.hands.length > 0);
-
-    const undoBtn = document.createElement("button");
-    undoBtn.type = "button";
-    undoBtn.className = "w2k-btn";
-    undoBtn.textContent = "Annulla ultima mano";
-    undoBtn.disabled = !canUndoCavalli;
-    undoBtn.onclick = handleCavalliUndoLastHand;
+    btnsCol.className = "gestione-buttons-bottom";
 
     const splidBtn = document.createElement("button");
     splidBtn.type = "button";
@@ -2773,17 +2792,18 @@ function renderGestioneScreen(container) {
     statsBtn.textContent = "Statistiche";
     statsBtn.onclick = () => navigateTo("statistiche", "cavalli");
 
-    btnsCol.append(undoBtn, splidBtn, statsBtn);
+    btnsCol.append(splidBtn, statsBtn);
     wrap.appendChild(btnsCol);
 
     container.appendChild(wrap);
     return;
   }
 
-  // GESTIONE BRISCOLA A 5
+  // GESTIONE BRISCOLA A 5 (bottone Statistiche ancorato in basso come nei Cavalli)
   const b = appState.briscola;
   const wrap = document.createElement("div");
   wrap.className = "menu-screen";
+  wrap.style.height = "100%";
 
   wrap.appendChild(createMenuHeaderBar("Gestione", "Briscola a 5"));
 
@@ -2861,16 +2881,7 @@ function renderGestioneScreen(container) {
   wrap.appendChild(targetBox);
 
   const btnsCol = document.createElement("div");
-  btnsCol.className = "gestione-buttons-col";
-
-  const canUndo = Boolean(b.currentMatchId) && b.hands.length > 0;
-
-  const undoBtn = document.createElement("button");
-  undoBtn.type = "button";
-  undoBtn.className = "w2k-btn";
-  undoBtn.textContent = "Annulla ultima mano";
-  undoBtn.disabled = !canUndo;
-  undoBtn.onclick = handleBriscolaUndoLastHand;
+  btnsCol.className = "gestione-buttons-bottom";
 
   const statsBtn = document.createElement("button");
   statsBtn.type = "button";
@@ -2878,14 +2889,14 @@ function renderGestioneScreen(container) {
   statsBtn.textContent = "Statistiche";
   statsBtn.onclick = () => navigateTo("statistiche", currentGame);
 
-  btnsCol.append(undoBtn, statsBtn);
+  btnsCol.appendChild(statsBtn);
   wrap.appendChild(btnsCol);
 
   container.appendChild(wrap);
 }
 
 /* ==========================================================================
- * SCHERMATA "STATISTICHE" COMPLETA (BRISCOLA A 5 E CAVALLI)
+ * SCHERMATA "STATISTICHE" (con tasto "‹ Gestione" in alto a sinistra)
  * ========================================================================== */
 function renderStatisticheScreen(container) {
   const gameTitle = currentGame === "briscola" ? "Briscola a 5" : "Cavalli";
@@ -2893,7 +2904,9 @@ function renderStatisticheScreen(container) {
   wrap.className = "menu-screen";
   wrap.style.height = "100%";
 
-  wrap.appendChild(createMenuHeaderBar("Statistiche", gameTitle));
+  wrap.appendChild(
+    createMenuHeaderBar("Statistiche", gameTitle, null, createBackToGestioneButton())
+  );
 
   if (currentGame === "briscola") {
     const items = [...appState.stats.briscola];
@@ -3106,25 +3119,16 @@ function renderStatisticheScreen(container) {
 }
 
 /* ==========================================================================
- * MENU "OPZIONI" COMPLETO (SFONDI, GALLERIA, FONT, SINCRONIZZA, VERSIONE)
+ * MENU "OPZIONI" UNIFICATO (Sfondo Briscola, Sfondo Cavalli, Font App, Sincronizza)
  * ========================================================================== */
-function renderOpzioniScreen(container) {
-  const gameKey = currentGame;
-  const gameTitle = gameKey === "briscola" ? "Briscola a 5" : "Cavalli";
+function buildGameBackgroundBox(gameKey, sectionLabel) {
   const pref = gamePrefs[gameKey];
-
-  const wrap = document.createElement("div");
-  wrap.className = "menu-screen";
-
-  wrap.appendChild(createMenuHeaderBar("Opzioni", gameTitle));
-
-  // 1) SCELTA SFONDO (8 pattern classici + Foto da galleria)
   const bgBox = document.createElement("div");
   bgBox.className = "w2k-box";
 
   const bgTitle = document.createElement("h3");
   bgTitle.className = "section-title";
-  bgTitle.textContent = `Sfondo tavolo — ${gameTitle}`;
+  bgTitle.textContent = sectionLabel;
   bgBox.appendChild(bgTitle);
 
   const swatchesGrid = document.createElement("div");
@@ -3147,7 +3151,6 @@ function renderOpzioniScreen(container) {
   }
   bgBox.appendChild(swatchesGrid);
 
-  // Riga foto personalizzata dalla galleria del telefono
   const photoRow = document.createElement("div");
   photoRow.className = "photo-actions-row";
 
@@ -3208,15 +3211,28 @@ function renderOpzioniScreen(container) {
   }
 
   bgBox.append(fileInput, photoRow);
-  wrap.appendChild(bgBox);
+  return bgBox;
+}
 
-  // 2) SCELTA FONT PER IL SINGOLO GIOCO
+function renderOpzioniScreen(container) {
+  const wrap = document.createElement("div");
+  wrap.className = "menu-screen";
+
+  wrap.appendChild(createMenuHeaderBar("Opzioni"));
+
+  // 1) Sfondo Briscola a 5
+  wrap.appendChild(buildGameBackgroundBox("briscola", "Sfondo — Briscola a 5"));
+
+  // 2) Sfondo Cavalli
+  wrap.appendChild(buildGameBackgroundBox("cavalli", "Sfondo — Cavalli"));
+
+  // 3) Carattere (Font) per tutta l'app
   const fontBox = document.createElement("div");
   fontBox.className = "w2k-box";
 
   const fontTitle = document.createElement("h3");
   fontTitle.className = "section-title";
-  fontTitle.textContent = `Carattere (Font) — ${gameTitle}`;
+  fontTitle.textContent = "Carattere (Font) dell'app";
   fontBox.appendChild(fontTitle);
 
   const fontGrid = document.createElement("div");
@@ -3225,12 +3241,11 @@ function renderOpzioniScreen(container) {
   for (const f of FONT_OPTIONS) {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "font-opt-btn" + (pref.fontId === f.id ? " selected" : "");
+    btn.className = "font-opt-btn" + (gamePrefs.appFontId === f.id ? " selected" : "");
     btn.style.fontFamily = f.cssVar;
     btn.textContent = f.label;
     btn.onclick = async () => {
-      pref.fontId = f.id;
-      await saveLocalGamePref(gameKey);
+      await saveGlobalFontPref(f.id);
       render();
     };
     fontGrid.appendChild(btn);
@@ -3238,7 +3253,7 @@ function renderOpzioniScreen(container) {
   fontBox.appendChild(fontGrid);
   wrap.appendChild(fontBox);
 
-  // 3) BOTTONE "SINCRONIZZA" IN FONDO + VERSIONE PICCOLA
+  // 4) Bottone "Sincronizza" + versione piccola
   const syncBox = document.createElement("div");
   syncBox.className = "w2k-box";
   const syncBtn = document.createElement("button");
@@ -3263,12 +3278,16 @@ function renderOpzioniScreen(container) {
 }
 
 /* ==========================================================================
- * ANTEPRIMA SPLID (COMPLETATA NELLA TAPPA 5)
+ * ANTEPRIMA SPLID (con tasto "‹ Gestione" in alto a sinistra, completata in Tappa 5)
  * ========================================================================== */
 function renderSplidPlaceholder(container) {
   const wrap = document.createElement("div");
   wrap.className = "menu-screen";
-  wrap.appendChild(createMenuHeaderBar("Splid", "Registro Conti — Cavalli"));
+  wrap.style.height = "100%";
+
+  wrap.appendChild(
+    createMenuHeaderBar("Splid", "Registro Conti — Cavalli", null, createBackToGestioneButton())
+  );
 
   const listBox = document.createElement("div");
   listBox.className = "players-list-box";
@@ -3364,11 +3383,7 @@ function bindNavigationEvents() {
   const onSelectGameTab = (targetGame) => {
     if (currentScreen === "splid") {
       navigateTo("game", targetGame);
-    } else if (
-      currentScreen === "gestione" ||
-      currentScreen === "opzioni" ||
-      currentScreen === "statistiche"
-    ) {
+    } else if (currentScreen === "gestione" || currentScreen === "statistiche") {
       navigateTo(currentScreen, targetGame);
     } else {
       navigateTo("game", targetGame);
