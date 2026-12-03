@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./style.css?v=122">
+  <link rel="stylesheet" href="./style.css?v=130">
 </head>
 <body>
   <div id="app" class="app-window">
@@ -60,24 +60,19 @@
     </div>
   </div>
 
-  <!-- Diagnostica immediata: intercetta qualsiasi errore di sintassi, 404 o Service Worker bloccato -->
+  <!-- Diagnostica avvio -->
   <script>
     (function () {
       var errors = [];
-
       window.__hardResetCache = async function () {
         try {
           if ("serviceWorker" in navigator) {
             var regs = await navigator.serviceWorker.getRegistrations();
-            for (var i = 0; i < regs.length; i++) {
-              await regs[i].unregister();
-            }
+            for (var i = 0; i < regs.length; i++) await regs[i].unregister();
           }
           if ("caches" in window) {
             var keys = await caches.keys();
-            for (var j = 0; j < keys.length; j++) {
-              await caches.delete(keys[j]);
-            }
+            for (var j = 0; j < keys.length; j++) await caches.delete(keys[j]);
           }
         } catch (e) {}
         window.location.href = window.location.pathname + "?reset=" + Date.now();
@@ -97,7 +92,7 @@
 
       window.addEventListener("error", function (e) {
         if (e && e.target && e.target.tagName === "SCRIPT") {
-          showBootError("File script non trovato o non caricato: " + (e.target.src || ""));
+          showBootError("File script non trovato: " + (e.target.src || ""));
         } else if (e && e.message) {
           showBootError(e.message + " (" + (e.filename || "") + ":" + (e.lineno || "") + ")");
         }
@@ -106,18 +101,10 @@
       window.addEventListener("unhandledrejection", function (e) {
         showBootError("Errore Promise: " + (e && e.reason ? (e.reason.message || e.reason) : "sconosciuto"));
       });
-
-      // Se dopo 2.5 secondi app.js non ha ancora disegnato la schermata, mostra il bottone di sblocco
-      setTimeout(function () {
-        var diag = document.getElementById("boot-diagnostic");
-        if (diag && errors.length === 0) {
-          showBootError("app.js non si è avviato (probabile cache del vecchio Service Worker o file app.js incompleto su GitHub).");
-        }
-      }, 2500);
     })();
   </script>
 
-  <script src="./cards.js?v=122"></script>
-  <script src="./app.js?v=122"></script>
+  <script src="./cards.js?v=130"></script>
+  <script src="./app.js?v=130"></script>
 </body>
 </html>

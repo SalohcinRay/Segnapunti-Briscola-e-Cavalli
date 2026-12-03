@@ -1,4 +1,4 @@
-const CACHE_NAME = "segnapunti-cache-v1.2.3-tappa2";
+const CACHE_NAME = "segnapunti-cache-v1.3.0-tappa3";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -22,7 +22,6 @@ const OPTIONAL_IMAGES = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      // allSettled evita che un singolo file non trovato blocchi l'intero Service Worker
       await Promise.allSettled(
         [...CORE_ASSETS, ...OPTIONAL_IMAGES].map((url) =>
           fetch(url, { cache: "reload" }).then((res) => {

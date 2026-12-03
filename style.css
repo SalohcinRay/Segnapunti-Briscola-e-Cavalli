@@ -429,7 +429,7 @@ input, textarea {
   font-size: 13.5px;
 }
 
-/* GESTIONE BRISCOLA A 5 */
+/* GESTIONE BRISCOLA A 5 E CAVALLI */
 .gestione-cards-label {
   font-size: 12.5px;
   font-weight: 700;
@@ -503,18 +503,75 @@ input, textarea {
 .gestione-buttons-col {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   margin-top: 2px;
+  flex-shrink: 0;
 }
 
 .gestione-buttons-col .w2k-btn {
-  padding: 10px 12px;
+  padding: 9px 12px;
   font-size: 14px;
 }
 
-/* Lista scelta giocatore in popup Gestione */
+/* Lista giocatori in Gestione Cavalli (+ e - in un cerchio, bottoni rettangolari) */
+.cavalli-roster-box {
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow-y: auto;
+  background-color: #ffffff;
+  border-top: 1.5px solid var(--w2k-dark);
+  border-left: 1.5px solid var(--w2k-dark);
+  border-right: 1.5px solid var(--w2k-light);
+  border-bottom: 1.5px solid var(--w2k-light);
+}
+
+.roster-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 10px;
+  border-bottom: 1px solid #e6e6e6;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.roster-add-row {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+  background-color: #f8f7f4;
+}
+
+.circle-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 1.6px solid currentColor;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.roster-remove-btn {
+  padding: 4px 8px;
+  color: var(--w2k-red);
+}
+
+.roster-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  color: var(--w2k-green);
+  font-weight: 700;
+}
+
+/* Lista scelta giocatore in popup Gestione / Scelta Cavalli */
 .picker-list {
-  max-height: 260px;
+  max-height: 270px;
   overflow-y: auto;
   background-color: #ffffff;
   border-top: 1.5px solid var(--w2k-dark);
@@ -538,6 +595,7 @@ input, textarea {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   cursor: pointer;
 }
 
@@ -560,7 +618,14 @@ input, textarea {
   font-style: italic;
 }
 
-/* SCHERMATA BRISCOLA A 5 E CARTE */
+.other-suit-note {
+  font-size: 12px;
+  font-weight: 600;
+  color: #777777;
+  margin-left: auto;
+}
+
+/* SCHERMATA BRISCOLA A 5 */
 .briscola-layout {
   flex: 1 1 auto;
   min-height: 0;
@@ -632,6 +697,7 @@ input, textarea {
   padding: 2px;
 }
 
+/* Testi di gioco senza sfondo bianco */
 .game-free-text {
   background: transparent !important;
   color: #111111;
@@ -745,16 +811,16 @@ input, textarea {
   position: absolute;
   top: 4px;
   right: 4px;
-  min-width: 20px;
-  height: 20px;
+  min-width: 21px;
+  height: 21px;
   padding: 0 5px;
-  border-radius: 10px;
+  border-radius: 11px;
   background-color: #0a246a;
   border: 1.5px solid #ffffff;
   color: #ffffff;
   font-family: var(--font-sans);
-  font-size: 11.5px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 800;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -821,7 +887,6 @@ input, textarea {
   cursor: default;
 }
 
-/* Popup Complimenti / Vittoria centrati */
 .popup-centered-msg {
   text-align: center;
   padding: 6px 4px;
@@ -840,25 +905,91 @@ input, textarea {
   color: #111111;
 }
 
-/* Anteprima Cavalli */
+/* ==========================================================================
+ * SCHERMATA DI GIOCO "CAVALLI" COMPLETA
+ * ========================================================================== */
 .cavalli-layout {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 6px;
-  gap: 6px;
+  padding: 6px 6px 0 6px;
+  gap: 5px;
 }
 
 .cavalli-players-area {
   flex: 1 1 auto;
-  min-height: 80px;
+  min-height: 92px;
   overflow-y: auto;
-  background-color: rgba(255, 255, 255, 0.55);
-  border: 1px solid var(--w2k-shadow);
-  padding: 6px;
-  border-radius: 2px;
+  padding: 4px 2px;
+}
+
+.cavalli-squares-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 6px;
+}
+
+.cavalli-player-tile {
+  aspect-ratio: 1 / 0.84;
+  border-radius: 6px;
+  border: 1.5px solid rgba(0, 0, 0, 0.38);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cavalli-player-tile.inactive-in-session {
+  opacity: 0.84;
+  border-style: dashed;
+}
+
+.cavalli-tile-header {
+  padding: 4px 5px;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  color: #111111;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.18);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.cavalli-tile-score {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #111111;
+  padding: 2px 4px;
+}
+
+.cavalli-tile-score.pos {
+  color: #115e11;
+}
+
+.cavalli-tile-score.neg {
+  color: #b00000;
+}
+
+.cavalli-empty-hint {
+  text-align: center;
+  padding: 18px 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.cavalli-middle-block {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .cavalli-row {
@@ -872,6 +1003,10 @@ input, textarea {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
+}
+
+.card-slot.awaiting-winner {
+  box-shadow: 0 0 0 2px #0a246a;
 }
 
 .cavalli-start-col {
@@ -889,11 +1024,16 @@ input, textarea {
   white-space: nowrap;
 }
 
-.cavalli-status-line {
+.cavalli-winner-prompt {
   min-height: 20px;
   text-align: center;
   font-size: 14px;
   font-weight: 800;
+  line-height: 1.2;
+}
+
+.cavalli-winner-prompt.hidden-prompt {
+  visibility: hidden;
 }
 
 .hand-start-btn {
@@ -901,35 +1041,48 @@ input, textarea {
   padding: 12px 4px;
   background-color: var(--w2k-green);
   color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
   font-weight: 700;
   border-radius: 3px;
   border-top: 1.5px solid #6ec06e;
   border-left: 1.5px solid #6ec06e;
   border-right: 1.5px solid #0e450e;
   border-bottom: 1.5px solid #0e450e;
+  cursor: pointer;
+}
+
+.hand-start-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(0.93);
 }
 
 .hand-start-btn:disabled {
   background-color: #9e9e9e;
   border-color: #bcbcbc #666666 #666666 #bcbcbc;
   color: #eaeaea;
+  cursor: default;
 }
 
+/* Barra in fondo sopra la Barra dei giochi: Valore della giocata */
 .cavalli-bet-bar {
+  margin: 0 -6px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   padding: 5px 8px;
   background-color: var(--w2k-surface);
-  border-top: 1px solid var(--w2k-light);
-  border-bottom: 1px solid var(--w2k-shadow);
+  border-top: 1.5px solid var(--w2k-light);
+  box-shadow: 0 -1px 0 var(--w2k-shadow);
+  font-family: var(--font-sans);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
+  flex-shrink: 0;
 }
 
 .bet-input {
-  width: 74px;
+  width: 76px;
   padding: 4px 6px;
   text-align: right;
   background-color: #ffffff;
@@ -937,14 +1090,24 @@ input, textarea {
   border-left: 1.5px solid var(--w2k-dark);
   border-right: 1.5px solid var(--w2k-light);
   border-bottom: 1.5px solid var(--w2k-light);
-  font-size: 13.5px;
+  font-size: 14px;
+  font-weight: 700;
 }
 
-.svg-preview-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 5px;
-  margin-top: 6px;
+.bet-input:disabled {
+  background-color: #e6e4de;
+  color: #777777;
+}
+
+/* Anteprima Splid (predisposta per apertura da Termina / Gestione) */
+.splid-balance-pos {
+  color: var(--w2k-green);
+  font-weight: 800;
+}
+
+.splid-balance-neg {
+  color: var(--w2k-red);
+  font-weight: 800;
 }
 
 .version-note {
