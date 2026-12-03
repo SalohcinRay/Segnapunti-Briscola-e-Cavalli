@@ -1,4 +1,4 @@
-const CACHE_NAME = "segnapunti-cache-v1.3.0-tappa3";
+const CACHE_NAME = "segnapunti-cache-v1.4.0-tappa4";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -9,21 +9,26 @@ const CORE_ASSETS = [
   "./icon.svg"
 ];
 
-const OPTIONAL_IMAGES = [
+const OPTIONAL_ASSETS = [
   "./img/dorso.png",
   "./img/cavallo_coppe.png",
   "./img/cavallo_denari.png",
   "./img/cavallo_spade.png",
   "./img/cavallo_bastoni.png",
   "./img/ventaglio_briscola.png",
-  "./img/cavallo_galoppo.png"
+  "./img/cavallo_galoppo.png",
+  "./fonts/Arimo-Regular.woff2",
+  "./fonts/Tinos-Regular.woff2",
+  "./fonts/Montserrat-Regular.woff2",
+  "./fonts/Spectral-SemiBold.woff2",
+  "./fonts/Cousine-Regular.woff2"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       await Promise.allSettled(
-        [...CORE_ASSETS, ...OPTIONAL_IMAGES].map((url) =>
+        [...CORE_ASSETS, ...OPTIONAL_ASSETS].map((url) =>
           fetch(url, { cache: "reload" }).then((res) => {
             if (res.ok) return cache.put(url, res);
           })

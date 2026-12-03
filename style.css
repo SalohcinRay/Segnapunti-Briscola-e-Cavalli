@@ -1,3 +1,30 @@
+/* Font liberi locali opzionali (se inseriti nella cartella ./fonts/ vengono usati offline al 100%) */
+@font-face {
+  font-family: "ArimoLocal";
+  src: local("Arimo"), local("Arial"), url("./fonts/Arimo-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "TinosLocal";
+  src: local("Tinos"), local("Times New Roman"), url("./fonts/Tinos-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "MontserratLocal";
+  src: local("Montserrat"), url("./fonts/Montserrat-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "SpectralLocal";
+  src: local("Spectral"), local("Sitka Heading"), url("./fonts/Spectral-SemiBold.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "CousineLocal";
+  src: local("Cousine"), local("Courier New"), url("./fonts/Cousine-Regular.woff2") format("woff2");
+  font-display: swap;
+}
+
 :root {
   --w2k-bg: #d4d0c8;
   --w2k-surface: #e4e1da;
@@ -21,11 +48,11 @@
   --border-opzioni: #cc1f1f;
 
   --font-sans: Tahoma, "DejaVu Sans", Verdana, sans-serif;
-  --font-arial: Arimo, Arial, "Liberation Sans", sans-serif;
-  --font-times: Tinos, "Times New Roman", "Liberation Serif", serif;
-  --font-montserrat: Montserrat, "Trebuchet MS", sans-serif;
-  --font-sitka: Spectral, "Sitka Heading", "Libre Baskerville", Georgia, serif;
-  --font-courier: Cousine, "Courier New", "Liberation Mono", monospace;
+  --font-arial: "ArimoLocal", Arimo, Arial, "Liberation Sans", sans-serif;
+  --font-times: "TinosLocal", Tinos, "Times New Roman", "Liberation Serif", Georgia, serif;
+  --font-montserrat: "MontserratLocal", Montserrat, "Trebuchet MS", "Segoe UI", sans-serif;
+  --font-sitka: "SpectralLocal", "Sitka Heading", Spectral, "Libre Baskerville", Palatino, Georgia, serif;
+  --font-courier: "CousineLocal", Cousine, "Courier New", "Liberation Mono", monospace;
 
   --game-font: var(--font-sans);
 }
@@ -51,7 +78,7 @@ html, body {
   -webkit-touch-callout: none;
 }
 
-input, textarea {
+input, textarea, select {
   user-select: text;
   -webkit-user-select: text;
   touch-action: manipulation;
@@ -179,7 +206,7 @@ input, textarea {
   color: var(--w2k-red);
 }
 
-/* AREA CENTRALE E BORDI COLORATI PER LE SCHERMATE MENU */
+/* AREA CENTRALE, SFONDI DI GIOCO E BORDI COLORATI MENU */
 .main-area {
   flex: 1 1 auto;
   min-height: 0;
@@ -197,14 +224,119 @@ input, textarea {
 
 .main-area.frame-giocatori {
   border: 4px solid var(--border-giocatori);
+  background: var(--w2k-bg) !important;
+  font-family: var(--font-sans) !important;
 }
 
 .main-area.frame-gestione {
   border: 4px solid var(--border-gestione);
+  background: var(--w2k-bg) !important;
+  font-family: var(--font-sans) !important;
 }
 
 .main-area.frame-opzioni {
   border: 4px solid var(--border-opzioni);
+  background: var(--w2k-bg) !important;
+  font-family: var(--font-sans) !important;
+}
+
+/* 8 Pattern classici e sobri per lo sfondo dell'area di gioco (+ miniatura in Opzioni) */
+.bg-pat-grigio {
+  background-color: #d4d0c8;
+  background-image: none;
+}
+
+.bg-pat-panno-verde {
+  background-color: #1f5c38;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 0),
+    radial-gradient(rgba(0, 0, 0, 0.14) 1px, transparent 0);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+}
+
+.bg-pat-feltro-bordeaux {
+  background-color: #5e1d26;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 0),
+    radial-gradient(rgba(0, 0, 0, 0.16) 1px, transparent 0);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+}
+
+.bg-pat-blu-notte {
+  background-color: #1f3654;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 0),
+    radial-gradient(rgba(0, 0, 0, 0.16) 1px, transparent 0);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+}
+
+.bg-pat-quadretti {
+  background-color: #dfd9cc;
+  background-image:
+    linear-gradient(0deg, rgba(95, 110, 128, 0.16) 50%, transparent 50%),
+    linear-gradient(90deg, rgba(95, 110, 128, 0.16) 50%, transparent 50%);
+  background-size: 18px 18px;
+}
+
+.bg-pat-righe {
+  background-color: #dcd8cf;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent 10px,
+    rgba(70, 78, 90, 0.12) 10px,
+    rgba(70, 78, 90, 0.12) 12px
+  );
+}
+
+.bg-pat-losanghe {
+  background-color: #d6d0c4;
+  background-image:
+    linear-gradient(45deg, rgba(80, 68, 54, 0.12) 25%, transparent 25%, transparent 75%, rgba(80, 68, 54, 0.12) 75%),
+    linear-gradient(-45deg, rgba(80, 68, 54, 0.12) 25%, transparent 25%, transparent 75%, rgba(80, 68, 54, 0.12) 75%);
+  background-size: 20px 20px;
+}
+
+.bg-pat-legno {
+  background-color: #5a3c26;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 3px,
+      rgba(0, 0, 0, 0.08) 3px,
+      rgba(0, 0, 0, 0.08) 7px
+    );
+}
+
+.bg-pat-custom-photo {
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+}
+
+/* Testi liberi di gioco (SENZA sfondo bianco) con contrasto automatico per sfondi chiari o scuri */
+.game-free-text {
+  background: transparent !important;
+  color: #111111;
+  text-shadow:
+    -1px -1px 0 rgba(255, 255, 255, 0.9),
+     1px -1px 0 rgba(255, 255, 255, 0.9),
+    -1px  1px 0 rgba(255, 255, 255, 0.9),
+     1px  1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.main-area.dark-game-bg .game-free-text {
+  color: #ffffff;
+  text-shadow:
+    -1.2px -1.2px 0 rgba(0, 0, 0, 0.92),
+     1.2px -1.2px 0 rgba(0, 0, 0, 0.92),
+    -1.2px  1.2px 0 rgba(0, 0, 0, 0.92),
+     1.2px  1.2px 0 rgba(0, 0, 0, 0.92),
+     0      1px   4px rgba(0, 0, 0, 0.75);
 }
 
 /* BARRA DEI GIOCHI IN BASSO */
@@ -283,9 +415,9 @@ input, textarea {
   text-underline-offset: 2px;
 }
 
-/* INTESTAZIONE UNIFICATA E CENTRATA PER GIOCATORI, GESTIONE, OPZIONI */
+/* INTESTAZIONE UNIFICATA E CENTRATA PER I MENU */
 .menu-screen {
-  height: 100%;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
   padding: 8px;
@@ -342,8 +474,8 @@ input, textarea {
 }
 
 .section-title {
-  margin: 0;
-  font-size: 14px;
+  margin: 0 0 6px 0;
+  font-size: 13.5px;
   font-weight: 700;
 }
 
@@ -369,7 +501,7 @@ input, textarea {
 
 .players-list-box {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 120px;
   overflow-y: auto;
   background-color: var(--w2k-panel);
   border-top: 1.5px solid var(--w2k-dark);
@@ -513,7 +645,6 @@ input, textarea {
   font-size: 14px;
 }
 
-/* Lista giocatori in Gestione Cavalli (+ e - in un cerchio, bottoni rettangolari) */
 .cavalli-roster-box {
   flex: 1 1 auto;
   min-height: 120px;
@@ -569,7 +700,6 @@ input, textarea {
   font-weight: 700;
 }
 
-/* Lista scelta giocatore in popup Gestione / Scelta Cavalli */
 .picker-list {
   max-height: 270px;
   overflow-y: auto;
@@ -625,7 +755,243 @@ input, textarea {
   margin-left: auto;
 }
 
-/* SCHERMATA BRISCOLA A 5 */
+/* ==========================================================================
+ * MENU "OPZIONI" (SFONDI, FOTO DA GALLERIA, FONT, SINCRONIZZA)
+ * ========================================================================== */
+.bg-swatches-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.bg-swatch-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background-color: var(--w2k-bg);
+  border-radius: 3px;
+  border: 1.5px solid var(--w2k-shadow);
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+
+.bg-swatch-btn.selected {
+  border: 2.5px solid #0a246a;
+  background-color: #dbe8f8;
+}
+
+.bg-swatch-preview {
+  width: 100%;
+  height: 34px;
+  border-radius: 2px;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+}
+
+.bg-swatch-name {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.1;
+  color: #111111;
+}
+
+.photo-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.photo-actions-row .w2k-btn {
+  flex: 1 1 auto;
+  font-size: 12.5px;
+  padding: 7px 8px;
+}
+
+.photo-thumb-chip {
+  width: 38px;
+  height: 32px;
+  border-radius: 3px;
+  border: 2px solid #0a246a;
+  background-size: cover;
+  background-position: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.font-options-list {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.font-opt-btn {
+  padding: 8px 6px;
+  text-align: center;
+  font-size: 13.5px;
+  background-color: #ffffff;
+  border-radius: 3px;
+  border: 1.5px solid var(--w2k-shadow);
+  cursor: pointer;
+  color: #111111;
+}
+
+.font-opt-btn.selected {
+  border: 2.5px solid #0a246a;
+  background-color: #dbe8f8;
+  font-weight: 700;
+}
+
+.sync-btn-main {
+  padding: 10px 12px;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #0a246a;
+  width: 100%;
+}
+
+/* ==========================================================================
+ * SCHERMATA "STATISTICHE" (SCHEDE GIOCATORE LEGGIBILI E ORDINABILI)
+ * ========================================================================== */
+.stats-sort-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  background-color: var(--w2k-surface);
+  border-top: 1px solid var(--w2k-light);
+  border-bottom: 1px solid var(--w2k-shadow);
+  font-size: 12.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.w2k-select {
+  flex: 1 1 auto;
+  padding: 5px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  background-color: #ffffff;
+  border-top: 1.5px solid var(--w2k-dark);
+  border-left: 1.5px solid var(--w2k-dark);
+  border-right: 1.5px solid var(--w2k-light);
+  border-bottom: 1.5px solid var(--w2k-light);
+  color: #111111;
+}
+
+.stats-cards-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+
+.stat-player-card {
+  background-color: #ffffff;
+  border-top: 1.5px solid var(--w2k-light);
+  border-left: 1.5px solid var(--w2k-light);
+  border-right: 1.5px solid var(--w2k-dark);
+  border-bottom: 1.5px solid var(--w2k-dark);
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.stat-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #e3dfd6 0%, #f3f1ec 100%);
+  border-bottom: 1px solid var(--w2k-shadow);
+}
+
+.stat-player-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #111111;
+}
+
+.stat-player-badge {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0a246a;
+}
+
+.stat-player-badge.pos { color: var(--w2k-green); }
+.stat-player-badge.neg { color: var(--w2k-red); }
+
+.stat-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid #dddddd;
+  background-color: #faf9f6;
+}
+
+.stat-summary-cell {
+  padding: 5px 4px;
+  text-align: center;
+  border-right: 1px solid #e6e6e6;
+}
+
+.stat-summary-cell:last-child {
+  border-right: 0;
+}
+
+.stat-summary-lbl {
+  display: block;
+  font-size: 10.5px;
+  color: var(--w2k-muted);
+  font-weight: 600;
+}
+
+.stat-summary-val {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #111111;
+  margin-top: 1px;
+}
+
+.stat-roles-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.stat-roles-table th,
+.stat-roles-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid #eeeeee;
+  text-align: right;
+}
+
+.stat-roles-table th:first-child,
+.stat-roles-table td:first-child {
+  text-align: left;
+  font-weight: 700;
+}
+
+.stat-roles-table th {
+  background-color: #f0eee9;
+  color: #444444;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.stat-roles-table tr:last-child td {
+  border-bottom: 0;
+}
+
+/* ==========================================================================
+ * SCHERMATA BRISCOLA A 5 E CAVALLI (CELLE E QUADRATI OPACHI)
+ * ========================================================================== */
 .briscola-layout {
   flex: 1 1 auto;
   min-height: 0;
@@ -697,17 +1063,6 @@ input, textarea {
   padding: 2px;
 }
 
-/* Testi di gioco senza sfondo bianco */
-.game-free-text {
-  background: transparent !important;
-  color: #111111;
-  text-shadow:
-    -1px -1px 0 rgba(255, 255, 255, 0.85),
-     1px -1px 0 rgba(255, 255, 255, 0.85),
-    -1px  1px 0 rgba(255, 255, 255, 0.85),
-     1px  1px 0 rgba(255, 255, 255, 0.85);
-}
-
 .briscola-prompt-center {
   text-align: center;
   font-size: 18px;
@@ -763,11 +1118,10 @@ input, textarea {
   left: 50%;
   width: 136%;
   transform: translate(-50%, -50%) rotate(-52deg);
-  background-color: rgba(253, 251, 245, 0.93);
+  background-color: rgba(253, 251, 245, 0.95);
   border-top: 1px solid #3a3228;
   border-bottom: 1px solid #3a3228;
   text-align: center;
-  font-family: var(--font-sans);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.25;
@@ -858,6 +1212,7 @@ input, textarea {
 
 .outcome-btn {
   color: #ffffff;
+  font-family: inherit;
   font-weight: 700;
   padding: 8px 4px;
   font-size: 12.5px;
@@ -905,9 +1260,7 @@ input, textarea {
   color: #111111;
 }
 
-/* ==========================================================================
- * SCHERMATA DI GIOCO "CAVALLI" COMPLETA
- * ========================================================================== */
+/* CAVALLI */
 .cavalli-layout {
   flex: 1 1 auto;
   min-height: 0;
@@ -931,19 +1284,20 @@ input, textarea {
   gap: 6px;
 }
 
+/* Quadrati giocatori sempre completamente opachi su qualsiasi sfondo */
 .cavalli-player-tile {
   aspect-ratio: 1 / 0.84;
   border-radius: 6px;
-  border: 1.5px solid rgba(0, 0, 0, 0.38);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  border: 1.5px solid rgba(0, 0, 0, 0.5);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
 .cavalli-player-tile.inactive-in-session {
-  opacity: 0.84;
   border-style: dashed;
+  filter: saturate(0.65);
 }
 
 .cavalli-tile-header {
@@ -970,13 +1324,8 @@ input, textarea {
   padding: 2px 4px;
 }
 
-.cavalli-tile-score.pos {
-  color: #115e11;
-}
-
-.cavalli-tile-score.neg {
-  color: #b00000;
-}
+.cavalli-tile-score.pos { color: #115e11; }
+.cavalli-tile-score.neg { color: #b00000; }
 
 .cavalli-empty-hint {
   text-align: center;
@@ -1006,7 +1355,7 @@ input, textarea {
 }
 
 .card-slot.awaiting-winner {
-  box-shadow: 0 0 0 2px #0a246a;
+  box-shadow: 0 0 0 2.5px #ffd54f;
 }
 
 .cavalli-start-col {
@@ -1041,7 +1390,7 @@ input, textarea {
   padding: 12px 4px;
   background-color: var(--w2k-green);
   color: #ffffff;
-  font-family: var(--font-sans);
+  font-family: inherit;
   font-size: 13.5px;
   font-weight: 700;
   border-radius: 3px;
@@ -1064,7 +1413,6 @@ input, textarea {
   cursor: default;
 }
 
-/* Barra in fondo sopra la Barra dei giochi: Valore della giocata */
 .cavalli-bet-bar {
   margin: 0 -6px;
   display: flex;
@@ -1099,23 +1447,15 @@ input, textarea {
   color: #777777;
 }
 
-/* Anteprima Splid (predisposta per apertura da Termina / Gestione) */
-.splid-balance-pos {
-  color: var(--w2k-green);
-  font-weight: 800;
-}
-
-.splid-balance-neg {
-  color: var(--w2k-red);
-  font-weight: 800;
-}
+.splid-balance-pos { color: var(--w2k-green); font-weight: 800; }
+.splid-balance-neg { color: var(--w2k-red); font-weight: 800; }
 
 .version-note {
   font-size: 11px;
   color: var(--w2k-muted);
   text-align: right;
   margin-top: auto;
-  padding-top: 8px;
+  padding-top: 6px;
 }
 
 /* MESSAGGIO FLASH */
@@ -1147,7 +1487,7 @@ input, textarea {
   opacity: 1;
 }
 
-/* POPUP MODALE STILE WINDOWS 2000 */
+/* POPUP MODALE */
 .modal-overlay {
   position: fixed;
   inset: 0;

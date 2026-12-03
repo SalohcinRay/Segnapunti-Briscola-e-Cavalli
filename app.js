@@ -7,7 +7,7 @@ const URL_APPS_SCRIPT = "";
 /* ==========================================================================
  * VERSIONE APP E ATTIVAZIONE PROGRESSIVA TAPPE
  * ========================================================================== */
-const APP_VERSION = "1.3.0 (Tappa 3)";
+const APP_VERSION = "1.4.0 (Tappa 4)";
 const SCHEMA_VERSION = 1;
 
 const FEATURES = {
@@ -41,7 +41,7 @@ function getCardsRenderer() {
 }
 
 /* ==========================================================================
- * COSTANTI E UTILITÀ VALUTA (centesimi interi -> "€ 1,50"), TESTO E ID
+ * COSTANTI GIOCHI, OPZIONI GRAFICHE (SFONDI E FONT LOCALI) E UTILITÀ
  * ========================================================================== */
 const CAVALLI_SUITS = ["coppe", "denari", "spade", "bastoni"];
 const CAVALLI_SUIT_LABELS = {
@@ -49,6 +49,32 @@ const CAVALLI_SUIT_LABELS = {
   denari: "Denari",
   spade: "Spade",
   bastoni: "Bastoni"
+};
+
+const BG_PATTERNS = [
+  { id: "grigio", label: "Grigio W2K", cssClass: "bg-pat-grigio", dark: false },
+  { id: "panno-verde", label: "Verde panno", cssClass: "bg-pat-panno-verde", dark: true },
+  { id: "feltro-bordeaux", label: "Feltro rosso", cssClass: "bg-pat-feltro-bordeaux", dark: true },
+  { id: "blu-notte", label: "Panno blu", cssClass: "bg-pat-blu-notte", dark: true },
+  { id: "quadretti", label: "Quadretti", cssClass: "bg-pat-quadretti", dark: false },
+  { id: "righe", label: "Righe sobrie", cssClass: "bg-pat-righe", dark: false },
+  { id: "losanghe", label: "Losanghe", cssClass: "bg-pat-losanghe", dark: false },
+  { id: "legno", label: "Legno noce", cssClass: "bg-pat-legno", dark: true }
+];
+
+const FONT_OPTIONS = [
+  { id: "sans", label: "Sans Serif (default)", cssVar: "var(--font-sans)" },
+  { id: "arial", label: "Arial", cssVar: "var(--font-arial)" },
+  { id: "times", label: "Times New Roman", cssVar: "var(--font-times)" },
+  { id: "montserrat", label: "Montserrat", cssVar: "var(--font-montserrat)" },
+  { id: "sitka", label: "Sitka Heading", cssVar: "var(--font-sitka)" },
+  { id: "courier", label: "Courier New", cssVar: "var(--font-courier)" }
+];
+
+// Preferenze grafiche salvate solo localmente su questo telefono (mai nel log)
+let gamePrefs = {
+  briscola: { bgId: "grigio", customPhoto: null, fontId: "sans" },
+  cavalli: { bgId: "grigio", customPhoto: null, fontId: "sans" }
 };
 
 function formatEuro(cents, withPlus = false) {
@@ -62,6 +88,11 @@ function formatEuro(cents, withPlus = false) {
   return base;
 }
 
+function formatSignedInt(val) {
+  const n = Math.trunc(Number(val) || 0);
+  return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : "0";
+}
+
 function formatCentsPlainInput(cents) {
   const abs = Math.abs(Math.trunc(Number(cents) || 0));
   const euro = Math.floor(abs / 100);
@@ -69,11 +100,6 @@ function formatCentsPlainInput(cents) {
   return `${euro},${cent}`;
 }
 
-/**
- * Converte il testo digitato nel campo "Valore della giocata" in centesimi interi.
- * Accetta virgola (o punto convertito), massimo 2 decimali, rifiuta vuoto/zero/negativo.
- * Ritorna null se non valido.
- */
 function parseBetInputToCents(rawStr) {
   const cleaned = String(rawStr || "").trim().replace(/\./g, ",");
   if (!cleaned) return null;
@@ -129,6 +155,44 @@ function isReservedMortoName(name) {
   return norm === "morto" || norm === "-| morto |-";
 }
 
+// Ridimensiona un'immagine scelta dalla galleria sul telefono prima di salvarla in IndexedDB
+function resizeImageFileToDataUrl(file, maxSide = 1080, quality = 0.8) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Impossibile leggere il file immagine."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Formato immagine non supportato."));
+      img.onload = () => {
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (!w || !h) {
+          reject(new Error("Immagine non valida."));
+          return;
+        }
+        if (w > maxSide || h > maxSide) {
+          if (w >= h) {
+            h = Math.round((h * maxSide) / w);
+            w = maxSide;
+          } else {
+            w = Math.round((w * maxSide) / h);
+            h = maxSide;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", quality);
+        resolve(dataUrl);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 /* ==========================================================================
  * REGOLE PUNTEGGIO BRISCOLA A 5 E CALCOLO MANO CAVALLI
  * ========================================================================== */
@@ -153,13 +217,6 @@ function computeBriscolaHandDeltas(callerSlot, calledSlot, outcome) {
   return deltas;
 }
 
-/**
- * Calcolo in centesimi di una corsa di Cavalli:
- * V = betCents, L = perdenti, W = vincitori.
- * Se W === 0: nessun punteggio cambia (deltas tutti 0 per i partecipanti), la mano viene comunque registrata.
- * Altrimenti: ogni perdente -V; ogni vincitore +floor(V*L / W), più +1 centesimo a r = (V*L mod W) vincitori scelti a caso.
- * La somma algebrica di tutti i delta è sempre esattamente 0.
- */
 function computeCavalliHandDeltas(betCents, choicesMap, winningSuit) {
   const V = Math.trunc(Number(betCents) || 0);
   const winners = [];
@@ -200,7 +257,7 @@ function computeCavalliHandDeltas(betCents, choicesMap, winningSuit) {
 }
 
 /* ==========================================================================
- * COLORI PASTELLO CASUALI DEI QUADRATI CAVALLI (solo in memoria, mai nel log)
+ * COLORI PASTELLO CASUALI DEI QUADRATI CAVALLI (solo in memoria)
  * ========================================================================== */
 let cavalliColorSessionKey = null;
 let cavalliSquareColors = {};
@@ -277,13 +334,38 @@ function idbGet(storeName, key) {
   });
 }
 
-function idbPutMeta(key, value) {
+function idbPut(storeName, key, value) {
+  if (!dbInstance) return Promise.resolve();
   return new Promise((resolve, reject) => {
-    const tx = dbInstance.transaction("meta", "readwrite");
-    tx.objectStore("meta").put({ key, value });
+    const tx = dbInstance.transaction(storeName, "readwrite");
+    tx.objectStore(storeName).put({ key, value });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+}
+
+async function loadLocalGamePrefs() {
+  if (!dbInstance) return;
+  try {
+    const bPref = await idbGet("prefs", "options_briscola");
+    if (bPref && typeof bPref === "object") {
+      gamePrefs.briscola = { ...gamePrefs.briscola, ...bPref };
+    }
+    const cPref = await idbGet("prefs", "options_cavalli");
+    if (cPref && typeof cPref === "object") {
+      gamePrefs.cavalli = { ...gamePrefs.cavalli, ...cPref };
+    }
+  } catch (err) {
+    console.warn("Impossibile caricare le preferenze grafiche:", err);
+  }
+}
+
+async function saveLocalGamePref(gameKey) {
+  try {
+    await idbPut("prefs", `options_${gameKey}`, gamePrefs[gameKey]);
+  } catch (err) {
+    console.warn("Impossibile salvare le preferenze grafiche:", err);
+  }
 }
 
 function compareEvents(a, b) {
@@ -353,8 +435,59 @@ async function appendEvent(type, data, shouldRender = true) {
 }
 
 /* ==========================================================================
- * MOTORE DI RICOSTRUZIONE DELLO STATO DAL LOG (FONTE DI VERITÀ)
+ * MOTORE DI RICOSTRUZIONE DELLO STATO E DELLE STATISTICHE DAL LOG
  * ========================================================================== */
+function evaluateBriscolaMatchRecord(matchRec, voidedEventIds, resolvePlayerId) {
+  const activeHands = [];
+  let runningTotals = [0, 0, 0, 0, 0];
+  let autoWinSlots = [];
+
+  for (const h of matchRec.rawHands) {
+    if (voidedEventIds.has(h.eventId)) continue;
+    if (autoWinSlots.length > 0) continue;
+
+    const deltas = Array.isArray(h.deltas)
+      ? h.deltas.map((v) => Math.trunc(Number(v) || 0))
+      : [0, 0, 0, 0, 0];
+    runningTotals = runningTotals.map((tot, idx) => tot + (deltas[idx] || 0));
+
+    const maxScore = Math.max(...runningTotals);
+    let handWinners = [];
+    if (maxScore >= h.targetAtHand) {
+      handWinners = runningTotals
+        .map((sc, idx) => (sc === maxScore ? idx : -1))
+        .filter((idx) => idx >= 0);
+      autoWinSlots = handWinners;
+    }
+
+    const resolvedSlots = Array.isArray(h.slots)
+      ? h.slots.map((s) => resolvePlayerId(s))
+      : [null, null, null, null, null];
+
+    activeHands.push({
+      eventId: h.eventId,
+      slots: resolvedSlots,
+      callerSlot: h.callerSlot,
+      calledSlot: h.calledSlot,
+      callerId: resolvePlayerId(h.callerId),
+      calledId: resolvePlayerId(h.calledId),
+      outcome: h.outcome,
+      deltas,
+      totalsAfter: [...runningTotals],
+      targetAtHand: h.targetAtHand,
+      closedMatch: handWinners.length > 0,
+      winnerSlots: handWinners
+    });
+  }
+
+  return {
+    activeHands,
+    scores: runningTotals,
+    winnerSlots: autoWinSlots,
+    inProgress: !matchRec.manuallyEnded && autoWinSlots.length === 0
+  };
+}
+
 function rebuildState(events) {
   const sorted = [...events].sort(compareEvents);
 
@@ -394,7 +527,10 @@ function rebuildState(events) {
 
   const playersById = new Map();
 
-  // --- BRISCOLA A 5 ---
+  // Tracciamento completo partite di Briscola (anche passate, per Statistiche)
+  const briscolaMatchesById = new Map();
+  const briscolaMatchOrder = [];
+
   const briscola = {
     slots: [null, null, null, null, null],
     targetScore: 7,
@@ -406,70 +542,17 @@ function rebuildState(events) {
     winnerSlots: []
   };
 
-  let rawBriscolaMatchHands = [];
+  // Tracciamento Cavalli (sessione corrente + tutte le mani valide per Statistiche)
+  const allValidCavalliHands = [];
 
-  function recomputeCurrentBriscolaMatch() {
-    if (!briscola.currentMatchId) {
-      briscola.hands = [];
-      briscola.scores = [0, 0, 0, 0, 0];
-      briscola.winnerSlots = [];
-      briscola.inProgress = false;
-      return;
-    }
-
-    const activeHands = [];
-    let runningTotals = [0, 0, 0, 0, 0];
-    let autoWinSlots = [];
-
-    for (const h of rawBriscolaMatchHands) {
-      if (voidedEventIds.has(h.eventId)) continue;
-      if (autoWinSlots.length > 0) continue;
-
-      const deltas = Array.isArray(h.deltas)
-        ? h.deltas.map((v) => Math.trunc(Number(v) || 0))
-        : [0, 0, 0, 0, 0];
-      runningTotals = runningTotals.map((tot, idx) => tot + (deltas[idx] || 0));
-
-      const maxScore = Math.max(...runningTotals);
-      let handWinners = [];
-      if (maxScore >= h.targetAtHand) {
-        handWinners = runningTotals
-          .map((sc, idx) => (sc === maxScore ? idx : -1))
-          .filter((idx) => idx >= 0);
-        autoWinSlots = handWinners;
-      }
-
-      activeHands.push({
-        eventId: h.eventId,
-        slots: h.slots.map((s) => resolvePlayerId(s)),
-        callerSlot: h.callerSlot,
-        calledSlot: h.calledSlot,
-        callerId: resolvePlayerId(h.callerId),
-        calledId: resolvePlayerId(h.calledId),
-        outcome: h.outcome,
-        deltas,
-        totalsAfter: [...runningTotals],
-        targetAtHand: h.targetAtHand,
-        closedMatch: handWinners.length > 0,
-        winnerSlots: handWinners
-      });
-    }
-
-    briscola.hands = activeHands;
-    briscola.scores = [...runningTotals];
-    briscola.winnerSlots = autoWinSlots;
-    briscola.inProgress = !briscola.manuallyEnded && autoWinSlots.length === 0;
-  }
-
-  // --- CAVALLI ---
   const cavalli = {
-    roster: [],             // Giocatori attualmente in Gestione Cavalli (attivi per le scelte)
-    betCents: 50,           // Default € 0,50 (50 centesimi interi)
+    roster: [],
+    betCents: 50,
     inProgress: false,
-    currentSessionId: null, // ID dell'ultima sessione avviata (resta valorizzato anche dopo Termina per mostrare i punteggi)
-    sessionPlayers: [],     // Tutti i giocatori transitati nella sessione (inclusi quelli usciti in corso di sessione)
-    sessionBalances: {},    // Punteggi in centesimi della sessione (solo mani, esclusi pagamenti Splid)
-    hands: []               // Mani attive (non stornate) della sessione corrente/ultima
+    currentSessionId: null,
+    sessionPlayers: [],
+    sessionBalances: {},
+    hands: []
   };
 
   let rawCavalliSessionHands = [];
@@ -533,7 +616,7 @@ function rebuildState(events) {
     cavalli.sessionBalances = balances;
   }
 
-  // --- SPLID (predisposto per Tappa 5) ---
+  // Splid (predisposto per Tappa 5)
   const splid = {
     historicalBalances: {},
     lastSessionId: null,
@@ -661,6 +744,10 @@ function rebuildState(events) {
       }
 
       case "BRISCOLA_START": {
+        // Se si avvia una nuova partita mentre una precedente risultava non chiusa, la precedente si chiude
+        if (briscola.currentMatchId && briscolaMatchesById.has(briscola.currentMatchId)) {
+          briscolaMatchesById.get(briscola.currentMatchId).manuallyEnded = true;
+        }
         briscola.currentMatchId = d.matchId;
         briscola.manuallyEnded = false;
         if (Array.isArray(d.slots) && d.slots.length === 5) {
@@ -670,14 +757,21 @@ function rebuildState(events) {
           const t = Math.trunc(Number(d.targetScore));
           if (t >= 1) briscola.targetScore = t;
         }
-        rawBriscolaMatchHands = [];
-        recomputeCurrentBriscolaMatch();
+
+        const mRec = {
+          matchId: d.matchId,
+          manuallyEnded: false,
+          rawHands: []
+        };
+        briscolaMatchesById.set(d.matchId, mRec);
+        briscolaMatchOrder.push(mRec);
         break;
       }
 
       case "BRISCOLA_HAND": {
-        if (briscola.currentMatchId && d.matchId === briscola.currentMatchId) {
-          rawBriscolaMatchHands.push({
+        const mId = d.matchId || briscola.currentMatchId;
+        if (mId && briscolaMatchesById.has(mId)) {
+          briscolaMatchesById.get(mId).rawHands.push({
             eventId: ev.id,
             slots: Array.isArray(d.slots) ? [...d.slots] : [...briscola.slots],
             callerSlot: Number(d.callerSlot),
@@ -688,22 +782,19 @@ function rebuildState(events) {
             deltas: d.deltas,
             targetAtHand: Math.trunc(Number(d.targetScore) || briscola.targetScore)
           });
-          recomputeCurrentBriscolaMatch();
         }
         break;
       }
 
       case "BRISCOLA_HAND_VOID": {
-        if (briscola.currentMatchId && (!d.matchId || d.matchId === briscola.currentMatchId)) {
-          recomputeCurrentBriscolaMatch();
-        }
+        // Già gestito tramite voidedEventIds in evaluateBriscolaMatchRecord
         break;
       }
 
       case "BRISCOLA_END": {
-        if (briscola.currentMatchId && (!d.matchId || d.matchId === briscola.currentMatchId)) {
-          briscola.manuallyEnded = true;
-          recomputeCurrentBriscolaMatch();
+        const mId = d.matchId || briscola.currentMatchId;
+        if (mId && briscolaMatchesById.has(mId)) {
+          briscolaMatchesById.get(mId).manuallyEnded = true;
         }
         break;
       }
@@ -723,7 +814,6 @@ function rebuildState(events) {
       case "CAVALLI_ROSTER_REMOVE": {
         const pid = resolvePlayerId(d.playerId);
         cavalli.roster = cavalli.roster.filter((id) => id !== pid);
-        // Nota: chi esce durante una sessione conserva il proprio quadrato e il proprio punteggio!
         break;
       }
 
@@ -760,12 +850,22 @@ function rebuildState(events) {
       }
 
       case "CAVALLI_HAND": {
-        // Aggiorna sempre il saldo storico e l'ultima sessione Splid se la mano non è stornata
-        if (!voidedEventIds.has(ev.id) && d.deltas) {
-          for (const [rawPid, rawCents] of Object.entries(d.deltas)) {
-            const c = Math.trunc(Number(rawCents) || 0);
-            addHistoricalDelta(rawPid, c);
-            addSessionSplidDelta(d.sessionId, rawPid, c);
+        if (!voidedEventIds.has(ev.id)) {
+          allValidCavalliHands.push({
+            eventId: ev.id,
+            sessionId: d.sessionId,
+            betCents: Math.trunc(Number(d.betCents) || cavalli.betCents),
+            choices: d.choices || {},
+            winningSuit: d.winningSuit,
+            deltas: d.deltas || {}
+          });
+
+          if (d.deltas) {
+            for (const [rawPid, rawCents] of Object.entries(d.deltas)) {
+              const c = Math.trunc(Number(rawCents) || 0);
+              addHistoricalDelta(rawPid, c);
+              addSessionSplidDelta(d.sessionId, rawPid, c);
+            }
           }
         }
         if (cavalli.currentSessionId && d.sessionId === cavalli.currentSessionId) {
@@ -788,10 +888,8 @@ function rebuildState(events) {
         break;
       }
 
-      case "CAVALLI_HAND_ABORT": {
-        // Evento tracciato quando si annulla una mano in attesa del cavallo vincente
+      case "CAVALLI_HAND_ABORT":
         break;
-      }
 
       case "CAVALLI_END": {
         if (cavalli.currentSessionId && (!d.sessionId || d.sessionId === cavalli.currentSessionId)) {
@@ -813,6 +911,154 @@ function rebuildState(events) {
         }
         break;
       }
+    }
+  }
+
+  // Calcolo stato partita corrente di Briscola
+  if (briscola.currentMatchId && briscolaMatchesById.has(briscola.currentMatchId)) {
+    const curRec = briscolaMatchesById.get(briscola.currentMatchId);
+    const evalCur = evaluateBriscolaMatchRecord(curRec, voidedEventIds, resolvePlayerId);
+    briscola.manuallyEnded = curRec.manuallyEnded;
+    briscola.hands = evalCur.activeHands;
+    briscola.scores = evalCur.scores;
+    briscola.winnerSlots = evalCur.winnerSlots;
+    briscola.inProgress = evalCur.inProgress;
+  }
+
+  // =========================================================================
+  // CALCOLO STATISTICHE BRISCOLA A 5 (escluso Morto; escluso chi ha 0 mani)
+  // =========================================================================
+  const briscolaStatsMap = new Map();
+
+  function getOrCreateBriscolaStat(pid) {
+    let st = briscolaStatsMap.get(pid);
+    if (!st) {
+      const pObj = playersById.get(pid);
+      st = {
+        playerId: pid,
+        name: pObj ? pObj.name : pid,
+        totalPoints: 0,
+        matchesPlayed: 0,
+        matchesWon: 0,
+        handsPlayed: 0,
+        handsWon: 0,
+        roles: {
+          caller: { played: 0, won: 0, points: 0 },
+          called: { played: 0, won: 0, points: 0 },
+          popolo: { played: 0, won: 0, points: 0 }
+        }
+      };
+      briscolaStatsMap.set(pid, st);
+    }
+    return st;
+  }
+
+  for (const mRec of briscolaMatchOrder) {
+    const evalM = evaluateBriscolaMatchRecord(mRec, voidedEventIds, resolvePlayerId);
+    if (evalM.activeHands.length === 0) continue;
+
+    const matchParticipants = new Set();
+
+    for (const h of evalM.activeHands) {
+      const callerWin = h.outcome === "V" || h.outcome === "V120";
+      const selfCall = h.callerSlot === h.calledSlot;
+
+      for (let col = 0; col < 5; col++) {
+        const pid = h.slots[col];
+        if (!pid || pid === "morto") continue;
+
+        matchParticipants.add(pid);
+        const st = getOrCreateBriscolaStat(pid);
+        const pts = h.deltas[col] || 0;
+
+        let roleKey = "popolo";
+        let wonThisHand = false;
+
+        if (col === h.callerSlot) {
+          roleKey = "caller";
+          wonThisHand = callerWin;
+        } else if (!selfCall && col === h.calledSlot) {
+          roleKey = "called";
+          wonThisHand = callerWin;
+        } else {
+          roleKey = "popolo";
+          wonThisHand = !callerWin;
+        }
+
+        st.totalPoints += pts;
+        st.handsPlayed += 1;
+        if (wonThisHand) st.handsWon += 1;
+
+        st.roles[roleKey].played += 1;
+        if (wonThisHand) st.roles[roleKey].won += 1;
+        st.roles[roleKey].points += pts;
+      }
+    }
+
+    for (const pid of matchParticipants) {
+      getOrCreateBriscolaStat(pid).matchesPlayed += 1;
+    }
+
+    // Se la partita si è conclusa per raggiungimento soglia, assegna la vittoria ai giocatori negli slot vincenti
+    if (evalM.winnerSlots.length > 0) {
+      const lastHand = evalM.activeHands[evalM.activeHands.length - 1];
+      const winnerIdsSet = new Set();
+      for (const winCol of evalM.winnerSlots) {
+        const winPid = lastHand.slots[winCol];
+        if (winPid && winPid !== "morto") {
+          winnerIdsSet.add(winPid);
+        }
+      }
+      for (const winPid of winnerIdsSet) {
+        getOrCreateBriscolaStat(winPid).matchesWon += 1;
+      }
+    }
+  }
+
+  // =========================================================================
+  // CALCOLO STATISTICHE CAVALLI (mani giocate, mani vinte, euro totali)
+  // =========================================================================
+  const cavalliStatsMap = new Map();
+
+  function getOrCreateCavalliStat(pid) {
+    let st = cavalliStatsMap.get(pid);
+    if (!st) {
+      const pObj = playersById.get(pid);
+      st = {
+        playerId: pid,
+        name: pObj ? pObj.name : pid,
+        handsPlayed: 0,
+        handsWon: 0,
+        totalCents: 0
+      };
+      cavalliStatsMap.set(pid, st);
+    }
+    return st;
+  }
+
+  for (const ch of allValidCavalliHands) {
+    // Merge scelte per giocatore risolto (nel caso raro in cui due giocatori fusi fossero nella stessa corsa storica)
+    const perPlayerParticipation = new Map();
+    for (const [rawPid, suit] of Object.entries(ch.choices || {})) {
+      if (!suit) continue;
+      const pid = resolvePlayerId(rawPid);
+      if (!pid || pid === "morto") continue;
+      const prevWon = perPlayerParticipation.get(pid) || false;
+      perPlayerParticipation.set(pid, prevWon || suit === ch.winningSuit);
+    }
+
+    for (const [pid, won] of perPlayerParticipation.entries()) {
+      const st = getOrCreateCavalliStat(pid);
+      st.handsPlayed += 1;
+      if (won) st.handsWon += 1;
+    }
+
+    for (const [rawPid, rawCents] of Object.entries(ch.deltas || {})) {
+      const pid = resolvePlayerId(rawPid);
+      if (!pid || pid === "morto") continue;
+      const c = Math.trunc(Number(rawCents) || 0);
+      const st = getOrCreateCavalliStat(pid);
+      st.totalCents += c;
     }
   }
 
@@ -840,7 +1086,11 @@ function rebuildState(events) {
     resolvePlayerId,
     briscola,
     cavalli,
-    splid
+    splid,
+    stats: {
+      briscola: [...briscolaStatsMap.values()].filter((s) => s.handsPlayed > 0),
+      cavalli: [...cavalliStatsMap.values()].filter((s) => s.handsPlayed > 0)
+    }
   };
 }
 
@@ -865,15 +1115,17 @@ function getBriscolaSlotDisplay(slotValue, fallbackText = "") {
 }
 
 /* ==========================================================================
- * STATO UI LOCALE DI GIOCO, NAVIGAZIONE, FLASH E POPUP
+ * STATO UI LOCALE DI GIOCO, ORDINAMENTO STATISTICHE, NAVIGAZIONE E POPUP
  * ========================================================================== */
 let currentGame = "briscola";
 let currentScreen = "game";
 let navStack = [];
 
+let briscolaStatsSort = "points_desc";
+let cavalliStatsSort = "euros_desc";
+
 const selectedPlayerIds = new Set();
 
-// Stato UI mano Briscola
 let briscolaSelection = {
   callerSlot: null,
   calledSlot: null
@@ -884,10 +1136,9 @@ function resetBriscolaSelection() {
   briscolaSelection.calledSlot = null;
 }
 
-// Stato UI mano Cavalli (scelte correnti e attesa del vincente)
 let cavalliHandUI = {
-  phase: "choosing", // 'choosing' | 'awaiting_winner'
-  choices: {}        // { [playerId]: 'coppe' | 'denari' | 'spade' | 'bastoni' }
+  phase: "choosing",
+  choices: {}
 };
 
 function resetCavalliHandUI() {
@@ -895,7 +1146,6 @@ function resetCavalliHandUI() {
   cavalliHandUI.choices = {};
 }
 
-// Allinea eventuali scelte aperte se due giocatori sono stati fusi o rimossi
 function sanitizeCavalliHandChoices() {
   if (!appState) return;
   const activeSet = new Set(appState.cavalli.roster);
@@ -1142,6 +1392,39 @@ window.addEventListener("popstate", () => {
 });
 
 /* ==========================================================================
+ * APPLICAZIONE TEMA GRAFICO (SFONDO E FONT) ALL'AREA CENTRALE DI GIOCO
+ * ========================================================================== */
+function applyGameVisualPrefsToMainArea(mainEl) {
+  // Rimuove tutte le classi di sfondo precedenti
+  for (const pat of BG_PATTERNS) {
+    mainEl.classList.remove(pat.cssClass);
+  }
+  mainEl.classList.remove("bg-pat-custom-photo", "dark-game-bg");
+  mainEl.style.backgroundImage = "";
+
+  // Sfondi e font valgono solo per la schermata di gioco (le schermate menu restano sobrie e uniformi)
+  if (currentScreen !== "game") {
+    mainEl.style.setProperty("--game-font", "var(--font-sans)");
+    return;
+  }
+
+  const pref = gamePrefs[currentGame] || gamePrefs.briscola;
+  const fontOpt = FONT_OPTIONS.find((f) => f.id === pref.fontId) || FONT_OPTIONS[0];
+  mainEl.style.setProperty("--game-font", fontOpt.cssVar);
+
+  if (pref.bgId === "custom" && pref.customPhoto) {
+    mainEl.classList.add("bg-pat-custom-photo", "dark-game-bg");
+    mainEl.style.backgroundImage = `url("${pref.customPhoto}")`;
+  } else {
+    const pat = BG_PATTERNS.find((p) => p.id === pref.bgId) || BG_PATTERNS[0];
+    mainEl.classList.add(pat.cssClass);
+    if (pat.dark) {
+      mainEl.classList.add("dark-game-bg");
+    }
+  }
+}
+
+/* ==========================================================================
  * LOGICA MENU "GIOCATORI"
  * ========================================================================== */
 function openAddPlayerDialog() {
@@ -1303,7 +1586,7 @@ function openMergePlayersFlow() {
 }
 
 /* ==========================================================================
- * LOGICA COMPLETA BRISCOLA A 5
+ * LOGICA COMPLETA BRISCOLA A 5 (con fix "Annulla ultima mano")
  * ========================================================================== */
 async function handleBriscolaStartOrStop() {
   const b = appState.briscola;
@@ -1526,12 +1809,14 @@ async function updateBriscolaTargetScore(newTarget) {
   await appendEvent("BRISCOLA_TARGET_SET", { targetScore: parsed });
 }
 
+// Fix incluso: funziona anche dopo che la partita è terminata (e se si era chiusa per soglia la riapre)
 function handleBriscolaUndoLastHand() {
   const b = appState.briscola;
-  if (!b.currentMatchId || b.hands.length === 0 || b.manuallyEnded) return;
+  if (!b.currentMatchId || b.hands.length === 0) return;
 
   const lastHand = b.hands[b.hands.length - 1];
-  const extraMsg = lastHand.closedMatch
+  const willReopen = lastHand.closedMatch && !b.manuallyEnded;
+  const extraMsg = willReopen
     ? " La partita chiusa da questa mano verrà riaperta."
     : "";
 
@@ -1544,13 +1829,13 @@ function handleBriscolaUndoLastHand() {
         matchId: b.currentMatchId,
         targetEventId: lastHand.eventId
       });
-      showFlash("Ultima mano annullata");
+      showFlash(willReopen ? "Mano annullata — partita riaperta" : "Ultima mano annullata");
     }
   );
 }
 
 /* ==========================================================================
- * LOGICA COMPLETA CAVALLI (SESSIONE, SCELTE, CORSA, VALORE GIOCATA, GESTIONE)
+ * LOGICA COMPLETA CAVALLI (con fix "Annulla ultima mano")
  * ========================================================================== */
 async function handleCavalliStartOrStop() {
   const c = appState.cavalli;
@@ -1562,7 +1847,6 @@ async function handleCavalliStartOrStop() {
     }
     resetCavalliHandUI();
     const sessionId = `cs_${Date.now().toString(36)}_${randomToken(5)}`;
-    // Forza rigenerazione di nuovi colori casuali per la nuova sessione
     cavalliColorSessionKey = null;
     await appendEvent("CAVALLI_START", {
       sessionId,
@@ -1600,7 +1884,6 @@ function openCavalliHorseChoicePopup(suit) {
   const c = appState.cavalli;
   if (!c.inProgress || cavalliHandUI.phase !== "choosing") return;
 
-  // Elenco alfabetico dei giocatori attualmente attivi in sessione (roster)
   const sessionRosterPlayers = c.roster
     .map((pid) => appState.playersById.get(pid))
     .filter(Boolean)
@@ -1649,7 +1932,6 @@ function openCavalliHorseChoicePopup(suit) {
         if (cavalliHandUI.choices[p.id] === suit) {
           delete cavalliHandUI.choices[p.id];
         } else {
-          // Toglie automaticamente dall'eventuale altro cavallo e assegna qui
           cavalliHandUI.choices[p.id] = suit;
         }
         renderRows();
@@ -1730,25 +2012,18 @@ function handleCavalliBetInputCommit(inputEl) {
   const prevCents = c.betCents;
   const prevFormatted = formatCentsPlainInput(prevCents);
 
-  // Non modificabile mentre una mano è in corso
   if (cavalliHandUI.phase === "awaiting_winner") {
     inputEl.value = prevFormatted;
     return;
   }
 
   const parsedCents = parseBetInputToCents(inputEl.value);
-  if (parsedCents === null) {
-    inputEl.value = prevFormatted;
-    return;
-  }
-
-  if (parsedCents === prevCents) {
+  if (parsedCents === null || parsedCents === prevCents) {
     inputEl.value = prevFormatted;
     return;
   }
 
   const formattedDisplay = formatEuro(parsedCents, false);
-  // Pre-formatta subito il campo col valore valido inserito in attesa della conferma
   inputEl.value = formatCentsPlainInput(parsedCents);
 
   showConfirmPopup(
@@ -1812,7 +2087,6 @@ function openCavalliAddRosterPicker() {
 }
 
 async function handleCavalliRemoveFromRoster(playerId) {
-  // Un giocatore che ha scelto un cavallo nella mano in corso (avviata) non si può togliere finché la mano non è conclusa
   if (
     cavalliHandUI.phase === "awaiting_winner" &&
     Boolean(cavalliHandUI.choices[playerId])
@@ -1821,7 +2095,6 @@ async function handleCavalliRemoveFromRoster(playerId) {
     return;
   }
 
-  // Prima dell'avvio della mano, toglierlo cancella anche la sua scelta
   if (cavalliHandUI.choices[playerId]) {
     delete cavalliHandUI.choices[playerId];
   }
@@ -1829,12 +2102,12 @@ async function handleCavalliRemoveFromRoster(playerId) {
   await appendEvent("CAVALLI_ROSTER_REMOVE", { playerId });
 }
 
+// Fix incluso: permette di stornare l'ultima corsa dell'ultima sessione anche a sessione terminata
 function handleCavalliUndoLastHand() {
   const c = appState.cavalli;
-  if (!c.inProgress) return;
+  if (!c.currentSessionId) return;
 
-  // Caso 1: mano avviata e in attesa del cavallo vincente -> torna alla scelta mantenendo le scelte
-  if (cavalliHandUI.phase === "awaiting_winner") {
+  if (c.inProgress && cavalliHandUI.phase === "awaiting_winner") {
     showConfirmPopup(
       "Annulla mano in corso",
       "Annullare l'attesa del cavallo vincente e tornare alla scelta dei cavalli mantenendo le scelte attuali?",
@@ -1850,13 +2123,14 @@ function handleCavalliUndoLastHand() {
     return;
   }
 
-  // Caso 2: storna l'ultima mano conclusa della sessione corrente e ripristina le sue scelte nella schermata di scelta
   if (c.hands.length === 0) return;
   const lastHand = c.hands[c.hands.length - 1];
 
   showConfirmPopup(
     "Annulla ultima mano",
-    `Vuoi stornare la corsa #${c.hands.length}, ripristinare i saldi precedenti e ricaricare le scelte di quella mano?`,
+    c.inProgress
+      ? `Vuoi stornare la corsa #${c.hands.length}, ripristinare i saldi precedenti e ricaricare le scelte di quella mano?`
+      : `Vuoi stornare la corsa #${c.hands.length} dell'ultima sessione e aggiornare i saldi?`,
     async () => {
       await appendEvent(
         "CAVALLI_HAND_VOID",
@@ -1867,21 +2141,21 @@ function handleCavalliUndoLastHand() {
         false
       );
 
-      // Ripristina le scelte di quella mano per i giocatori attualmente presenti in lista
-      const activeSet = new Set(appState.cavalli.roster);
-      const restored = {};
-      for (const [pid, suit] of Object.entries(lastHand.choices || {})) {
-        if (activeSet.has(pid) && CAVALLI_SUITS.includes(suit)) {
-          restored[pid] = suit;
+      if (appState.cavalli.inProgress) {
+        const activeSet = new Set(appState.cavalli.roster);
+        const restored = {};
+        for (const [pid, suit] of Object.entries(lastHand.choices || {})) {
+          if (activeSet.has(pid) && CAVALLI_SUITS.includes(suit)) {
+            restored[pid] = suit;
+          }
         }
-      }
-      cavalliHandUI.phase = "choosing";
-      cavalliHandUI.choices = restored;
-
-      showFlash("Ultima mano stornata");
-      if (currentScreen !== "game") {
-        navigateTo("game", "cavalli");
+        cavalliHandUI.phase = "choosing";
+        cavalliHandUI.choices = restored;
+        showFlash("Ultima mano stornata");
+        if (currentScreen !== "game") navigateTo("game", "cavalli");
+        else render();
       } else {
+        showFlash("Ultima corsa stornata");
         render();
       }
     }
@@ -1917,7 +2191,7 @@ function createMenuHeaderBar(titleText, subtitleText = "", rightElement = null) 
 }
 
 /* ==========================================================================
- * RENDERING INTERFACCIA
+ * RENDERING BARRE E SCHERMATE
  * ========================================================================== */
 function renderTopAndBottomBars() {
   const btnGiocatori = document.getElementById("nav-giocatori");
@@ -1946,6 +2220,8 @@ function renderTopAndBottomBars() {
   } else if (currentScreen === "opzioni") {
     mainArea.classList.add("frame-opzioni");
   }
+
+  applyGameVisualPrefsToMainArea(mainArea);
 
   const isMenuScreen = currentScreen !== "game";
   btnAction.classList.remove("action-start", "action-stop");
@@ -2126,7 +2402,7 @@ function renderGiocatoriScreen(container) {
 }
 
 /* ==========================================================================
- * SCHERMATA DI GIOCO "BRISCOLA A 5"
+ * SCHERMATE DI GIOCO "BRISCOLA A 5" E "CAVALLI"
  * ========================================================================== */
 function renderBriscolaGameScreen(container) {
   const cards = getCardsRenderer();
@@ -2252,9 +2528,6 @@ function renderBriscolaGameScreen(container) {
   });
 }
 
-/* ==========================================================================
- * SCHERMATA DI GIOCO "CAVALLI" COMPLETA
- * ========================================================================== */
 function renderCavalliGameScreen(container) {
   const cards = getCardsRenderer();
   const c = appState.cavalli;
@@ -2263,12 +2536,9 @@ function renderCavalliGameScreen(container) {
   const wrap = document.createElement("div");
   wrap.className = "cavalli-layout";
 
-  // 1) AREA ALTA SCORREVOLE: quadrati dagli angoli smussati dei giocatori
   const playersArea = document.createElement("div");
   playersArea.className = "cavalli-players-area";
 
-  // Se c'è una sessione corrente o appena conclusa mostra tutti i giocatori della sessione (compresi gli usciti);
-  // prima del primo avvio mostra l'anteprima dei giocatori scelti in Gestione a € 0,00.
   const displayPlayerIds = c.currentSessionId ? c.sessionPlayers : c.roster;
   const colorSessionKey = c.currentSessionId || "preview_roster";
   ensureCavalliSquareColors(colorSessionKey, displayPlayerIds);
@@ -2317,7 +2587,6 @@ function renderCavalliGameScreen(container) {
     playersArea.appendChild(grid);
   }
 
-  // 2) BLOCCO CENTRALE: 4 carte Cavallo + colonna [Inizia] della mano + scritta sotto i cavalli
   const middleBlock = document.createElement("div");
   middleBlock.className = "cavalli-middle-block";
 
@@ -2371,7 +2640,6 @@ function renderCavalliGameScreen(container) {
   row.append(horsesGrid, startCol);
   middleBlock.appendChild(row);
 
-  // Sotto i cavalli, quando serve, il testo "Selezionare il cavallo vincente" (senza sfondo bianco)
   const winnerPrompt = document.createElement("div");
   const showWinnerPrompt = c.inProgress && cavalliHandUI.phase === "awaiting_winner";
   winnerPrompt.className =
@@ -2379,7 +2647,6 @@ function renderCavalliGameScreen(container) {
   winnerPrompt.textContent = "Selezionare il cavallo vincente";
   middleBlock.appendChild(winnerPrompt);
 
-  // 3) BARRA IN FONDO SOPRA LA BARRA DEI GIOCHI: "Valore della giocata" + campo editabile bianco
   const betBar = document.createElement("div");
   betBar.className = "cavalli-bet-bar";
 
@@ -2391,7 +2658,6 @@ function renderCavalliGameScreen(container) {
   betInput.inputMode = "decimal";
   betInput.className = "bet-input";
   betInput.value = formatCentsPlainInput(c.betCents);
-  // Non modificabile mentre una mano è in corso (avviata)
   betInput.disabled = cavalliHandUI.phase === "awaiting_winner";
 
   let enterHandled = false;
@@ -2422,7 +2688,7 @@ function renderCavalliGameScreen(container) {
 }
 
 /* ==========================================================================
- * MENU "GESTIONE" (COMPLETO SIA PER BRISCOLA A 5 SIA PER CAVALLI)
+ * MENU "GESTIONE"
  * ========================================================================== */
 function renderGestioneScreen(container) {
   const cards = getCardsRenderer();
@@ -2461,9 +2727,6 @@ function renderGestioneScreen(container) {
         remBtn.type = "button";
         remBtn.className = "w2k-btn roster-remove-btn";
         remBtn.disabled = lockedInRunningHand;
-        remBtn.title = lockedInRunningHand
-          ? "Ha scelto un cavallo nella mano in corso"
-          : "Togli dalla sessione";
         remBtn.innerHTML = `<span class="circle-symbol">−</span>`;
         remBtn.onclick = () => handleCavalliRemoveFromRoster(pid);
 
@@ -2484,13 +2747,12 @@ function renderGestioneScreen(container) {
 
     wrap.appendChild(listBox);
 
-    // Sotto l'elenco i bottoni "Annulla ultima mano", "Splid" e "Statistiche"
     const btnsCol = document.createElement("div");
     btnsCol.className = "gestione-buttons-col";
 
     const canUndoCavalli =
-      c.inProgress &&
-      (cavalliHandUI.phase === "awaiting_winner" || c.hands.length > 0);
+      Boolean(c.currentSessionId) &&
+      ((c.inProgress && cavalliHandUI.phase === "awaiting_winner") || c.hands.length > 0);
 
     const undoBtn = document.createElement("button");
     undoBtn.type = "button";
@@ -2601,8 +2863,7 @@ function renderGestioneScreen(container) {
   const btnsCol = document.createElement("div");
   btnsCol.className = "gestione-buttons-col";
 
-  const canUndo =
-    Boolean(b.currentMatchId) && b.hands.length > 0 && !b.manuallyEnded;
+  const canUndo = Boolean(b.currentMatchId) && b.hands.length > 0;
 
   const undoBtn = document.createElement("button");
   undoBtn.type = "button";
@@ -2624,26 +2885,386 @@ function renderGestioneScreen(container) {
 }
 
 /* ==========================================================================
- * ANTEPRIME PREDISPOSTE PER STATISTICHE (TAPPA 4) E SPLID (TAPPA 5)
+ * SCHERMATA "STATISTICHE" COMPLETA (BRISCOLA A 5 E CAVALLI)
  * ========================================================================== */
-function renderStatistichePlaceholder(container) {
+function renderStatisticheScreen(container) {
   const gameTitle = currentGame === "briscola" ? "Briscola a 5" : "Cavalli";
   const wrap = document.createElement("div");
   wrap.className = "menu-screen";
+  wrap.style.height = "100%";
+
   wrap.appendChild(createMenuHeaderBar("Statistiche", gameTitle));
 
-  const box = document.createElement("div");
-  box.className = "w2k-box";
-  box.innerHTML = `
-    <p style="margin:6px 0;">
-      Le schede statistiche complete per <strong>${gameTitle}</strong> verranno attivate nella <strong>Tappa 4</strong>
-      (tutte le mani e corse giocate fin d'ora sono già registrate nel log).
-    </p>
-  `;
-  wrap.appendChild(box);
+  if (currentGame === "briscola") {
+    const items = [...appState.stats.briscola];
+
+    const sortBar = document.createElement("div");
+    sortBar.className = "stats-sort-bar";
+    sortBar.innerHTML = `<span>Ordina per:</span>`;
+
+    const sel = document.createElement("select");
+    sel.className = "w2k-select";
+    const sortOptions = [
+      { v: "points_desc", l: "Punti totali (dal più alto)" },
+      { v: "matches_won_desc", l: "Partite vinte" },
+      { v: "hands_won_desc", l: "Mani vinte" },
+      { v: "hands_played_desc", l: "Mani giocate" },
+      { v: "name_asc", l: "Nome (A → Z)" }
+    ];
+    for (const so of sortOptions) {
+      const opt = document.createElement("option");
+      opt.value = so.v;
+      opt.textContent = so.l;
+      if (so.v === briscolaStatsSort) opt.selected = true;
+      sel.appendChild(opt);
+    }
+    sel.onchange = () => {
+      briscolaStatsSort = sel.value;
+      render();
+    };
+    sortBar.appendChild(sel);
+    wrap.appendChild(sortBar);
+
+    items.sort((a, b) => {
+      switch (briscolaStatsSort) {
+        case "points_desc":
+          if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+          break;
+        case "matches_won_desc":
+          if (b.matchesWon !== a.matchesWon) return b.matchesWon - a.matchesWon;
+          if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+          break;
+        case "hands_won_desc":
+          if (b.handsWon !== a.handsWon) return b.handsWon - a.handsWon;
+          break;
+        case "hands_played_desc":
+          if (b.handsPlayed !== a.handsPlayed) return b.handsPlayed - a.handsPlayed;
+          break;
+      }
+      return a.name.localeCompare(b.name, "it", { sensitivity: "base" });
+    });
+
+    const scrollList = document.createElement("div");
+    scrollList.className = "stats-cards-scroll";
+
+    if (items.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "w2k-box players-empty";
+      empty.textContent = "Nessuna mano di Briscola a 5 giocata finora.";
+      scrollList.appendChild(empty);
+    } else {
+      for (const st of items) {
+        const card = document.createElement("div");
+        card.className = "stat-player-card";
+
+        const badgeCls = st.totalPoints > 0 ? "pos" : st.totalPoints < 0 ? "neg" : "";
+
+        card.innerHTML = `
+          <div class="stat-card-header">
+            <span class="stat-player-name">${escapeHtml(st.name)}</span>
+            <span class="stat-player-badge ${badgeCls}">${formatSignedInt(st.totalPoints)} pt</span>
+          </div>
+          <div class="stat-summary-strip">
+            <div class="stat-summary-cell">
+              <span class="stat-summary-lbl">Punti tot.</span>
+              <span class="stat-summary-val">${formatSignedInt(st.totalPoints)}</span>
+            </div>
+            <div class="stat-summary-cell">
+              <span class="stat-summary-lbl">Partite (V / G)</span>
+              <span class="stat-summary-val">${st.matchesWon} / ${st.matchesPlayed}</span>
+            </div>
+            <div class="stat-summary-cell">
+              <span class="stat-summary-lbl">Mani (V / G)</span>
+              <span class="stat-summary-val">${st.handsWon} / ${st.handsPlayed}</span>
+            </div>
+          </div>
+          <table class="stat-roles-table">
+            <thead>
+              <tr>
+                <th>Ruolo</th>
+                <th>Mani G</th>
+                <th>Mani V</th>
+                <th>Punti</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Chiamante</td>
+                <td>${st.roles.caller.played}</td>
+                <td>${st.roles.caller.won}</td>
+                <td><strong>${formatSignedInt(st.roles.caller.points)}</strong></td>
+              </tr>
+              <tr>
+                <td>Chiamato</td>
+                <td>${st.roles.called.played}</td>
+                <td>${st.roles.called.won}</td>
+                <td><strong>${formatSignedInt(st.roles.called.points)}</strong></td>
+              </tr>
+              <tr>
+                <td>Popolo</td>
+                <td>${st.roles.popolo.played}</td>
+                <td>${st.roles.popolo.won}</td>
+                <td><strong>${formatSignedInt(st.roles.popolo.points)}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        `;
+        scrollList.appendChild(card);
+      }
+    }
+
+    wrap.appendChild(scrollList);
+    container.appendChild(wrap);
+    return;
+  }
+
+  // STATISTICHE CAVALLI
+  const items = [...appState.stats.cavalli];
+
+  const sortBar = document.createElement("div");
+  sortBar.className = "stats-sort-bar";
+  sortBar.innerHTML = `<span>Ordina per:</span>`;
+
+  const sel = document.createElement("select");
+  sel.className = "w2k-select";
+  const sortOptions = [
+    { v: "euros_desc", l: "Euro totali (dal più alto)" },
+    { v: "hands_won_desc", l: "Mani vinte" },
+    { v: "hands_played_desc", l: "Mani giocate" },
+    { v: "name_asc", l: "Nome (A → Z)" }
+  ];
+  for (const so of sortOptions) {
+    const opt = document.createElement("option");
+    opt.value = so.v;
+    opt.textContent = so.l;
+    if (so.v === cavalliStatsSort) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  sel.onchange = () => {
+    cavalliStatsSort = sel.value;
+    render();
+  };
+  sortBar.appendChild(sel);
+  wrap.appendChild(sortBar);
+
+  items.sort((a, b) => {
+    switch (cavalliStatsSort) {
+      case "euros_desc":
+        if (b.totalCents !== a.totalCents) return b.totalCents - a.totalCents;
+        break;
+      case "hands_won_desc":
+        if (b.handsWon !== a.handsWon) return b.handsWon - a.handsWon;
+        if (b.totalCents !== a.totalCents) return b.totalCents - a.totalCents;
+        break;
+      case "hands_played_desc":
+        if (b.handsPlayed !== a.handsPlayed) return b.handsPlayed - a.handsPlayed;
+        break;
+    }
+    return a.name.localeCompare(b.name, "it", { sensitivity: "base" });
+  });
+
+  const scrollList = document.createElement("div");
+  scrollList.className = "stats-cards-scroll";
+
+  if (items.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "w2k-box players-empty";
+    empty.textContent = "Nessuna corsa di Cavalli giocata finora.";
+    scrollList.appendChild(empty);
+  } else {
+    for (const st of items) {
+      const card = document.createElement("div");
+      card.className = "stat-player-card";
+      const badgeCls = st.totalCents > 0 ? "pos" : st.totalCents < 0 ? "neg" : "";
+
+      card.innerHTML = `
+        <div class="stat-card-header">
+          <span class="stat-player-name">${escapeHtml(st.name)}</span>
+          <span class="stat-player-badge ${badgeCls}">${formatEuro(st.totalCents, st.totalCents > 0)}</span>
+        </div>
+        <div class="stat-summary-strip">
+          <div class="stat-summary-cell">
+            <span class="stat-summary-lbl">Mani giocate</span>
+            <span class="stat-summary-val">${st.handsPlayed}</span>
+          </div>
+          <div class="stat-summary-cell">
+            <span class="stat-summary-lbl">Mani vinte</span>
+            <span class="stat-summary-val">${st.handsWon}</span>
+          </div>
+          <div class="stat-summary-cell">
+            <span class="stat-summary-lbl">Euro totali</span>
+            <span class="stat-summary-val ${badgeCls}">${formatEuro(st.totalCents, st.totalCents > 0)}</span>
+          </div>
+        </div>
+      `;
+      scrollList.appendChild(card);
+    }
+  }
+
+  wrap.appendChild(scrollList);
   container.appendChild(wrap);
 }
 
+/* ==========================================================================
+ * MENU "OPZIONI" COMPLETO (SFONDI, GALLERIA, FONT, SINCRONIZZA, VERSIONE)
+ * ========================================================================== */
+function renderOpzioniScreen(container) {
+  const gameKey = currentGame;
+  const gameTitle = gameKey === "briscola" ? "Briscola a 5" : "Cavalli";
+  const pref = gamePrefs[gameKey];
+
+  const wrap = document.createElement("div");
+  wrap.className = "menu-screen";
+
+  wrap.appendChild(createMenuHeaderBar("Opzioni", gameTitle));
+
+  // 1) SCELTA SFONDO (8 pattern classici + Foto da galleria)
+  const bgBox = document.createElement("div");
+  bgBox.className = "w2k-box";
+
+  const bgTitle = document.createElement("h3");
+  bgTitle.className = "section-title";
+  bgTitle.textContent = `Sfondo tavolo — ${gameTitle}`;
+  bgBox.appendChild(bgTitle);
+
+  const swatchesGrid = document.createElement("div");
+  swatchesGrid.className = "bg-swatches-grid";
+
+  for (const pat of BG_PATTERNS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "bg-swatch-btn" + (pref.bgId === pat.id ? " selected" : "");
+    btn.innerHTML = `
+      <div class="bg-swatch-preview ${pat.cssClass}"></div>
+      <span class="bg-swatch-name">${escapeHtml(pat.label)}</span>
+    `;
+    btn.onclick = async () => {
+      pref.bgId = pat.id;
+      await saveLocalGamePref(gameKey);
+      render();
+    };
+    swatchesGrid.appendChild(btn);
+  }
+  bgBox.appendChild(swatchesGrid);
+
+  // Riga foto personalizzata dalla galleria del telefono
+  const photoRow = document.createElement("div");
+  photoRow.className = "photo-actions-row";
+
+  const fileInput = document.createElement("input");
+  fileInput.type = "file";
+  fileInput.accept = "image/*";
+  fileInput.style.display = "none";
+
+  fileInput.onchange = async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    try {
+      const resizedDataUrl = await resizeImageFileToDataUrl(file, 1080, 0.8);
+      pref.customPhoto = resizedDataUrl;
+      pref.bgId = "custom";
+      await saveLocalGamePref(gameKey);
+      showFlash("Foto sfondo salvata");
+      render();
+    } catch (err) {
+      showInfoPopup("Errore immagine", err.message || "Impossibile caricare la foto selezionata.");
+    }
+  };
+
+  if (pref.customPhoto) {
+    const thumb = document.createElement("div");
+    thumb.className = "photo-thumb-chip";
+    thumb.style.backgroundImage = `url("${pref.customPhoto}")`;
+    thumb.style.opacity = pref.bgId === "custom" ? "1" : "0.55";
+    thumb.title = "Usa foto salvata";
+    thumb.onclick = async () => {
+      pref.bgId = "custom";
+      await saveLocalGamePref(gameKey);
+      render();
+    };
+    photoRow.appendChild(thumb);
+  }
+
+  const pickPhotoBtn = document.createElement("button");
+  pickPhotoBtn.type = "button";
+  pickPhotoBtn.className = "w2k-btn";
+  pickPhotoBtn.textContent = pref.customPhoto ? "Cambia foto galleria…" : "Foto dalla galleria…";
+  pickPhotoBtn.onclick = () => fileInput.click();
+  photoRow.appendChild(pickPhotoBtn);
+
+  if (pref.customPhoto) {
+    const delPhotoBtn = document.createElement("button");
+    delPhotoBtn.type = "button";
+    delPhotoBtn.className = "w2k-btn";
+    delPhotoBtn.style.flex = "0 0 auto";
+    delPhotoBtn.textContent = "Rimuovi";
+    delPhotoBtn.onclick = async () => {
+      pref.customPhoto = null;
+      if (pref.bgId === "custom") pref.bgId = "grigio";
+      await saveLocalGamePref(gameKey);
+      render();
+    };
+    photoRow.appendChild(delPhotoBtn);
+  }
+
+  bgBox.append(fileInput, photoRow);
+  wrap.appendChild(bgBox);
+
+  // 2) SCELTA FONT PER IL SINGOLO GIOCO
+  const fontBox = document.createElement("div");
+  fontBox.className = "w2k-box";
+
+  const fontTitle = document.createElement("h3");
+  fontTitle.className = "section-title";
+  fontTitle.textContent = `Carattere (Font) — ${gameTitle}`;
+  fontBox.appendChild(fontTitle);
+
+  const fontGrid = document.createElement("div");
+  fontGrid.className = "font-options-list";
+
+  for (const f of FONT_OPTIONS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "font-opt-btn" + (pref.fontId === f.id ? " selected" : "");
+    btn.style.fontFamily = f.cssVar;
+    btn.textContent = f.label;
+    btn.onclick = async () => {
+      pref.fontId = f.id;
+      await saveLocalGamePref(gameKey);
+      render();
+    };
+    fontGrid.appendChild(btn);
+  }
+  fontBox.appendChild(fontGrid);
+  wrap.appendChild(fontBox);
+
+  // 3) BOTTONE "SINCRONIZZA" IN FONDO + VERSIONE PICCOLA
+  const syncBox = document.createElement("div");
+  syncBox.className = "w2k-box";
+  const syncBtn = document.createElement("button");
+  syncBtn.type = "button";
+  syncBtn.className = "w2k-btn sync-btn-main";
+  syncBtn.textContent = "Sincronizza";
+  syncBtn.onclick = () => {
+    showInfoPopup(
+      "Sincronizzazione Google Drive",
+      "Il collegamento con Google Apps Script e Google Drive verrà attivato nella Tappa 6."
+    );
+  };
+  syncBox.appendChild(syncBtn);
+  wrap.appendChild(syncBox);
+
+  const ver = document.createElement("div");
+  ver.className = "version-note";
+  ver.textContent = `Versione: ${APP_VERSION} — Eventi locali: ${eventLog.length}`;
+  wrap.appendChild(ver);
+
+  container.appendChild(wrap);
+}
+
+/* ==========================================================================
+ * ANTEPRIMA SPLID (COMPLETATA NELLA TAPPA 5)
+ * ========================================================================== */
 function renderSplidPlaceholder(container) {
   const wrap = document.createElement("div");
   wrap.className = "menu-screen";
@@ -2684,37 +3305,8 @@ function renderSplidPlaceholder(container) {
   noteBox.className = "w2k-box";
   noteBox.style.fontSize = "12.5px";
   noteBox.textContent =
-    "Vista saldi ultima sessione predisposta. Nella Tappa 5 verranno attivati Storico/Ultima, Spartisci bottino e Registra pagamento.";
+    "Nella prossima tappa (Tappa 5) attiviamo Storico/Ultima, Spartisci bottino, Registra pagamento e il controllo saldo su Elimina.";
   wrap.appendChild(noteBox);
-
-  container.appendChild(wrap);
-}
-
-function renderOpzioniPlaceholder(container) {
-  const gameTitle = currentGame === "briscola" ? "Briscola a 5" : "Cavalli";
-  const wrap = document.createElement("div");
-  wrap.className = "menu-screen";
-
-  wrap.appendChild(createMenuHeaderBar("Opzioni", gameTitle));
-
-  const infoBox = document.createElement("div");
-  infoBox.className = "w2k-box";
-  infoBox.innerHTML = `
-    <p style="margin:4px 0 8px;font-size:13px;">
-      Sfondi, font e bottone <strong>Sincronizza</strong> arriveranno nelle Tappe 4 e 6.
-    </p>
-    <div style="font-size:12.5px;color:#333;">
-      <div><strong>Eventi nel log locale:</strong> ${eventLog.length}</div>
-      <div><strong>ID dispositivo:</strong> <code>${deviceId}</code></div>
-      <div><strong>Storage persistente:</strong> ${storagePersisted ? "Attivo" : "Standard browser"}</div>
-    </div>
-  `;
-  wrap.appendChild(infoBox);
-
-  const ver = document.createElement("div");
-  ver.className = "version-note";
-  ver.textContent = `Versione app: ${APP_VERSION}`;
-  wrap.appendChild(ver);
 
   container.appendChild(wrap);
 }
@@ -2731,11 +3323,11 @@ function render() {
   } else if (currentScreen === "gestione") {
     renderGestioneScreen(main);
   } else if (currentScreen === "statistiche") {
-    renderStatistichePlaceholder(main);
+    renderStatisticheScreen(main);
   } else if (currentScreen === "splid") {
     renderSplidPlaceholder(main);
   } else if (currentScreen === "opzioni") {
-    renderOpzioniPlaceholder(main);
+    renderOpzioniScreen(main);
   } else {
     if (currentGame === "briscola") {
       renderBriscolaGameScreen(main);
@@ -2770,8 +3362,6 @@ function bindNavigationEvents() {
   };
 
   const onSelectGameTab = (targetGame) => {
-    // Toccando un gioco nella barra: da Splid si va alla schermata del gioco toccato;
-    // da Gestione, Opzioni o Statistiche si resta nella stessa schermata ma riferita a quel gioco.
     if (currentScreen === "splid") {
       navigateTo("game", targetGame);
     } else if (
@@ -2828,11 +3418,13 @@ async function initApp() {
 
     try {
       dbInstance = await openDatabase();
+      await loadLocalGamePrefs();
+
       let savedDevId = await idbGet("meta", "deviceId");
       if (!savedDevId) {
         savedDevId = localStorage.getItem("segnapunti_device_id") || `dev_${randomToken(8)}`;
         localStorage.setItem("segnapunti_device_id", savedDevId);
-        await idbPutMeta("deviceId", savedDevId);
+        await idbPut("meta", "deviceId", savedDevId);
       }
       deviceId = savedDevId;
 
