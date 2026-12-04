@@ -8,10 +8,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Segnapunti Briscola a 5 & Cavalli">
   <title>Segnapunti Briscola a 5 & Cavalli</title>
-  <link rel="manifest" href="./manifest.json?v=162">
-  <link rel="icon" type="image/png" href="./icon.png?v=162">
-  <link rel="apple-touch-icon" href="./icon.png?v=162">
-  <link rel="stylesheet" href="./style.css?v=162">
+  <link rel="manifest" href="./manifest.json?v=164">
+  <link rel="icon" type="image/png" href="./icon.png?v=164">
+  <link rel="apple-touch-icon" href="./icon.png?v=164">
+  <link rel="stylesheet" href="./style.css?v=164">
 </head>
 <body>
   <div id="app" class="app-window">
@@ -21,7 +21,7 @@
       <span class="window-title-text">Segnapunti Briscola a 5 & Cavalli</span>
     </div>
 
-    <!-- Menu principale (barra sottile in alto, sempre attiva) -->
+    <!-- Menu principale -->
     <header id="top-bar" class="top-bar" role="navigation" aria-label="Menu principale">
       <button type="button" id="nav-giocatori" class="menu-btn">Giocatori</button>
       <button type="button" id="nav-gestione" class="menu-btn">Gestione</button>
@@ -29,7 +29,7 @@
       <button type="button" id="nav-action" class="menu-btn menu-btn-right">Inizia</button>
     </header>
 
-    <!-- Area centrale della PARTITA (resta sempre viva sotto la tenda) -->
+    <!-- Area centrale della PARTITA -->
     <main id="main-area" class="main-area">
       <div id="boot-diagnostic" style="padding:16px;font-size:13px;color:#333;">
         Caricamento applicazione in corso...
@@ -64,7 +64,7 @@
     </div>
   </div>
 
-  <!-- Diagnostica avvio -->
+  <!-- Diagnostica avvio + Paracadute automatico anti-stallo -->
   <script>
     (function () {
       var errors = [];
@@ -87,4 +87,36 @@
         var box = document.getElementById("boot-diagnostic") || document.getElementById("main-area");
         if (!box) return;
         box.innerHTML =
-          '<div style="background:#fff;border:2px solid #c40000;padding:12px
+          '<div style="background:#fff;border:2px solid #c40000;padding:12px;margin:8px;font-size:13px;line-height:1.4;color:#111;">' +
+          '<strong style="color:#c40000;">Diagnostica avvio:</strong><br>' +
+          errors.join("<br>") +
+          '<br><br><button type="button" onclick="window.__hardResetCache()" style="padding:8px 12px;font-weight:700;cursor:pointer;">Sblocca cache e ricarica</button>' +
+          '</div>';
+      }
+
+      window.addEventListener("error", function (e) {
+        if (e && e.target && e.target.tagName === "SCRIPT") {
+          showBootError("File script non trovato: " + (e.target.src || ""));
+        } else if (e && e.message) {
+          showBootError(e.message + " (" + (e.filename || "") + ":" + (e.lineno || "") + ")");
+        }
+      }, true);
+
+      window.addEventListener("unhandledrejection", function (e) {
+        showBootError("Errore Promise: " + (e && e.reason ? (e.reason.message || e.reason) : "sconosciuto"));
+      });
+
+      // Se dopo 4 secondi boot-diagnostic è ancora sullo schermo, mostra il bottone di sblocco
+      setTimeout(function () {
+        var diag = document.getElementById("boot-diagnostic");
+        if (diag) {
+          showBootError("Avvio rallentato dalla cache del browser. Premi il pulsante qui sotto per sbloccare:");
+        }
+      }, 4000);
+    })();
+  </script>
+
+  <script src="./cards.js?v=164"></script>
+  <script src="./app.js?v=164"></script>
+</body>
+</html>

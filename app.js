@@ -7,7 +7,7 @@ const URL_APPS_SCRIPT = "https://script.google.com/macros/s/AKfycbwlP8ZvTcS-s_Y7
 /* ==========================================================================
  * VERSIONE APP E COSTANTI GLOBALI
  * ========================================================================== */
-const APP_VERSION = "1.6.3";
+const APP_VERSION = "1.6.4";
 const SCHEMA_VERSION = 1;
 const POPUP_DURATION_MS = 1500;
 
