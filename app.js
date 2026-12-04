@@ -7,12 +7,15 @@ const URL_APPS_SCRIPT = "";
 /* ==========================================================================
  * VERSIONE APP E ATTIVAZIONE PROGRESSIVA TAPPE
  * ========================================================================== */
-const APP_VERSION = "1.4.2 (Tappa 4 rev2)";
+const APP_VERSION = "1.5.0 (Tappa 5)";
 const SCHEMA_VERSION = 1;
 
+// Durata popup e messaggi flash ridotta a 3/4 (1500 ms)
+const POPUP_DURATION_MS = 1500;
+
 const FEATURES = {
-  // Il controllo del saldo storico Splid su "Elimina" verrà attivato nella Tappa 5
-  splidBalanceCheckEnabled: false
+  // Controllo saldo storico Splid su "Elimina" attivo dalla Tappa 5
+  splidBalanceCheckEnabled: true
 };
 
 const ENT_AMP = "&" + "amp;";
@@ -41,7 +44,7 @@ function getCardsRenderer() {
 }
 
 /* ==========================================================================
- * COSTANTI GIOCHI, OPZIONI GRAFICHE (SFONDI E FONT LOCALI) E UTILITÀ
+ * COSTANTI GIOCHI, OPZIONI GRAFICHE E UTILITÀ VALUTA
  * ========================================================================== */
 const CAVALLI_SUITS = ["coppe", "denari", "spade", "bastoni"];
 const CAVALLI_SUIT_LABELS = {
@@ -71,7 +74,6 @@ const FONT_OPTIONS = [
   { id: "courier", label: "Courier New", cssVar: "var(--font-courier)" }
 ];
 
-// Preferenze salvate solo localmente sul singolo telefono (sfondi per gioco + font unico per tutta l'app)
 let gamePrefs = {
   appFontId: "sans",
   briscola: { bgId: "grigio", customPhoto: null },
@@ -119,6 +121,20 @@ function formatItalianNamesList(names) {
   if (names.length === 1) return names[0];
   if (names.length === 2) return `${names[0]} e ${names[1]}`;
   return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+}
+
+function formatShortDateTime(isoStr) {
+  try {
+    const d = new Date(isoStr);
+    if (Number.isNaN(d.getTime())) return "";
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const hh = String(d.getHours()).padStart(2, "0");
+    const min = String(d.getMinutes()).padStart(2, "0");
+    return `${dd}/${mm} ${hh}:${min}`;
+  } catch (_) {
+    return "";
+  }
 }
 
 function randomToken(len = 6) {
@@ -194,7 +210,7 @@ function resizeImageFileToDataUrl(file, maxSide = 1080, quality = 0.8) {
 }
 
 /* ==========================================================================
- * REGOLE PUNTEGGIO BRISCOLA A 5 E CALCOLO MANO CAVALLI
+ * REGOLE PUNTEGGIO BRISCOLA A 5, CALCOLO MANO CAVALLI E SPARTIZIONE SPLID
  * ========================================================================== */
 function computeBriscolaHandDeltas(callerSlot, calledSlot, outcome) {
   const same = callerSlot === calledSlot;
@@ -254,6 +270,47 @@ function computeCavalliHandDeltas(betCents, choicesMap, winningSuit) {
   }
 
   return deltas;
+}
+
+/**
+ * Algoritmo greedy per Splid ("Spartisci bottino"):
+ * il maggior debitore paga il maggior creditore e così via, minimizzando i trasferimenti.
+ * balancesMap: { [playerId]: cents } (positivo = credito, negativo = debito).
+ */
+function computeGreedySettlements(balancesMap) {
+  const debtors = [];
+  const creditors = [];
+
+  for (const [pid, rawCents] of Object.entries(balancesMap || {})) {
+    const c = Math.trunc(Number(rawCents) || 0);
+    if (c < 0) debtors.push({ playerId: pid, amount: -c });
+    else if (c > 0) creditors.push({ playerId: pid, amount: c });
+  }
+
+  const transfers = [];
+  while (debtors.length > 0 && creditors.length > 0) {
+    debtors.sort((a, b) => b.amount - a.amount || a.playerId.localeCompare(b.playerId));
+    creditors.sort((a, b) => b.amount - a.amount || a.playerId.localeCompare(b.playerId));
+
+    const d = debtors[0];
+    const c = creditors[0];
+    const pay = Math.min(d.amount, c.amount);
+
+    if (pay > 0) {
+      transfers.push({
+        fromId: d.playerId,
+        toId: c.playerId,
+        cents: pay
+      });
+    }
+
+    d.amount -= pay;
+    c.amount -= pay;
+    if (d.amount <= 0) debtors.shift();
+    if (c.amount <= 0) creditors.shift();
+  }
+
+  return transfers;
 }
 
 /* ==========================================================================
@@ -450,7 +507,7 @@ async function appendEvent(type, data, shouldRender = true) {
 }
 
 /* ==========================================================================
- * MOTORE DI RICOSTRUZIONE DELLO STATO E DELLE STATISTICHE DAL LOG
+ * MOTORE DI RICOSTRUZIONE DELLO STATO, STATISTICHE E SPLID DAL LOG
  * ========================================================================== */
 function evaluateBriscolaMatchRecord(matchRec, voidedEventIds, resolvePlayerId) {
   const activeHands = [];
@@ -629,25 +686,9 @@ function rebuildState(events) {
     cavalli.sessionBalances = balances;
   }
 
-  const splid = {
-    historicalBalances: {},
-    lastSessionId: null,
-    lastSessionBalances: {},
-    payments: []
-  };
-
-  function addHistoricalDelta(rawPlayerId, cents) {
-    const pid = resolvePlayerId(rawPlayerId);
-    if (!pid || pid === "morto") return;
-    splid.historicalBalances[pid] = (splid.historicalBalances[pid] || 0) + cents;
-  }
-
-  function addSessionSplidDelta(sessionId, rawPlayerId, cents) {
-    if (!sessionId || sessionId !== splid.lastSessionId) return;
-    const pid = resolvePlayerId(rawPlayerId);
-    if (!pid || pid === "morto") return;
-    splid.lastSessionBalances[pid] = (splid.lastSessionBalances[pid] || 0) + cents;
-  }
+  // SPLID: raccolta eventi grezzi per ricostruzione post-fusione precisa
+  const rawSplidPayments = [];
+  let lastSessionInitialPlayers = [];
 
   for (const ev of sorted) {
     const d = ev.data || {};
@@ -845,14 +886,9 @@ function rebuildState(events) {
           cavalli.roster = syncedRoster;
         }
         cavalli.sessionPlayers = [...cavalli.roster];
+        lastSessionInitialPlayers = [...cavalli.roster];
         rawCavalliSessionHands = [];
         recomputeCurrentCavalliSession();
-
-        splid.lastSessionId = d.sessionId;
-        splid.lastSessionBalances = {};
-        for (const pid of cavalli.sessionPlayers) {
-          splid.lastSessionBalances[pid] = 0;
-        }
         break;
       }
 
@@ -866,14 +902,6 @@ function rebuildState(events) {
             winningSuit: d.winningSuit,
             deltas: d.deltas || {}
           });
-
-          if (d.deltas) {
-            for (const [rawPid, rawCents] of Object.entries(d.deltas)) {
-              const c = Math.trunc(Number(rawCents) || 0);
-              addHistoricalDelta(rawPid, c);
-              addSessionSplidDelta(d.sessionId, rawPid, c);
-            }
-          }
         }
         if (cavalli.currentSessionId && d.sessionId === cavalli.currentSessionId) {
           rawCavalliSessionHands.push({
@@ -906,20 +934,23 @@ function rebuildState(events) {
       }
 
       case "SPLID_PAYMENT": {
-        if (!voidedEventIds.has(ev.id)) {
-          const amount = Math.trunc(Number(d.cents) || 0);
-          addHistoricalDelta(d.fromId, +amount);
-          addHistoricalDelta(d.toId, -amount);
-          if (d.sessionId) {
-            addSessionSplidDelta(d.sessionId, d.fromId, +amount);
-            addSessionSplidDelta(d.sessionId, d.toId, -amount);
-          }
-        }
+        rawSplidPayments.push({
+          eventId: ev.id,
+          ts: ev.ts,
+          sessionId: d.sessionId || null,
+          fromId: d.fromId,
+          toId: d.toId,
+          cents: Math.trunc(Number(d.cents) || 0)
+        });
         break;
       }
+
+      case "SPLID_PAYMENT_VOID":
+        break;
     }
   }
 
+  // Calcolo partita corrente Briscola
   if (briscola.currentMatchId && briscolaMatchesById.has(briscola.currentMatchId)) {
     const curRec = briscolaMatchesById.get(briscola.currentMatchId);
     const evalCur = evaluateBriscolaMatchRecord(curRec, voidedEventIds, resolvePlayerId);
@@ -930,7 +961,82 @@ function rebuildState(events) {
     briscola.inProgress = evalCur.inProgress;
   }
 
-  // Statistiche Briscola a 5
+  // =========================================================================
+  // RICOSTRUZIONE COMPLETA SPLID (ULTIMA SESSIONE E STORICO CUMULATIVO)
+  // =========================================================================
+  const lastSessionId = cavalli.currentSessionId;
+  const historicalBalances = {};
+  const lastSessionBalances = {};
+
+  if (lastSessionId) {
+    for (const rawPid of lastSessionInitialPlayers) {
+      const pid = resolvePlayerId(rawPid);
+      if (pid && pid !== "morto") {
+        lastSessionBalances[pid] = 0;
+        if (historicalBalances[pid] === undefined) historicalBalances[pid] = 0;
+      }
+    }
+    for (const pid of cavalli.sessionPlayers) {
+      if (pid && pid !== "morto") {
+        lastSessionBalances[pid] = 0;
+        if (historicalBalances[pid] === undefined) historicalBalances[pid] = 0;
+      }
+    }
+  }
+
+  // 1) Somma tutte le mani valide di Cavalli
+  for (const ch of allValidCavalliHands) {
+    for (const [rawPid, rawCents] of Object.entries(ch.deltas || {})) {
+      const pid = resolvePlayerId(rawPid);
+      if (!pid || pid === "morto") continue;
+      const c = Math.trunc(Number(rawCents) || 0);
+      historicalBalances[pid] = (historicalBalances[pid] || 0) + c;
+      if (lastSessionId && ch.sessionId === lastSessionId) {
+        lastSessionBalances[pid] = (lastSessionBalances[pid] || 0) + c;
+      }
+    }
+  }
+
+  // 2) Somma i pagamenti Splid non stornati
+  const activeSplidPayments = [];
+  for (const pay of rawSplidPayments) {
+    if (voidedEventIds.has(pay.eventId)) continue;
+    const fromId = resolvePlayerId(pay.fromId);
+    const toId = resolvePlayerId(pay.toId);
+    const amount = pay.cents;
+    if (!fromId || !toId || amount <= 0) continue;
+
+    // Chi paga riduce il proprio debito (+amount); chi riceve riduce il proprio credito (-amount)
+    historicalBalances[fromId] = (historicalBalances[fromId] || 0) + amount;
+    historicalBalances[toId] = (historicalBalances[toId] || 0) - amount;
+
+    // I pagamenti registrati in vista "Ultima" hanno sessionId === lastSessionId e riducono sia Ultima sia Storico;
+    // quelli registrati in vista "Storico" hanno sessionId === null e riducono solo lo Storico.
+    if (lastSessionId && pay.sessionId === lastSessionId) {
+      lastSessionBalances[fromId] = (lastSessionBalances[fromId] || 0) + amount;
+      lastSessionBalances[toId] = (lastSessionBalances[toId] || 0) - amount;
+    }
+
+    activeSplidPayments.push({
+      eventId: pay.eventId,
+      ts: pay.ts,
+      sessionId: pay.sessionId,
+      fromId,
+      toId,
+      cents: amount
+    });
+  }
+
+  const splid = {
+    lastSessionId,
+    lastSessionBalances,
+    historicalBalances,
+    payments: activeSplidPayments
+  };
+
+  // =========================================================================
+  // STATISTICHE BRISCOLA A 5 E CAVALLI
+  // =========================================================================
   const briscolaStatsMap = new Map();
   function getOrCreateBriscolaStat(pid) {
     let st = briscolaStatsMap.get(pid);
@@ -1016,7 +1122,6 @@ function rebuildState(events) {
     }
   }
 
-  // Statistiche Cavalli
   const cavalliStatsMap = new Map();
   function getOrCreateCavalliStat(pid) {
     let st = cavalliStatsMap.get(pid);
@@ -1111,13 +1216,17 @@ function getBriscolaSlotDisplay(slotValue, fallbackText = "") {
 }
 
 /* ==========================================================================
- * STATO UI LOCALE DI GIOCO, NAVIGAZIONE E TASTO INDIETRO DIRETTO ALLA PARTITA
+ * STATO UI LOCALE DI GIOCO, SPLID, NAVIGAZIONE E POPUP
  * ========================================================================== */
 let currentGame = "briscola";
 let currentScreen = "game";
 
 let briscolaStatsSort = "points_desc";
 let cavalliStatsSort = "euros_desc";
+
+// Stato UI di Splid
+let splidViewMode = "ultima"; // 'ultima' | 'storico'
+let splidShowProposals = false;
 
 const selectedPlayerIds = new Set();
 
@@ -1167,7 +1276,7 @@ function showFlash(text) {
   if (flashTimer) clearTimeout(flashTimer);
   flashTimer = setTimeout(() => {
     el.classList.remove("visible");
-  }, 2000);
+  }, POPUP_DURATION_MS);
 }
 
 let activeModalCancel = null;
@@ -1186,7 +1295,7 @@ function closePopup() {
   document.getElementById("modal-actions").innerHTML = "";
 }
 
-function showTimedPopup(title, messageHtml, durationMs = 2000, onClose = null) {
+function showTimedPopup(title, messageHtml, durationMs = POPUP_DURATION_MS, onClose = null) {
   closePopup();
   document.getElementById("modal-title").textContent = title;
   document.getElementById("modal-body").innerHTML = messageHtml;
@@ -1348,6 +1457,10 @@ function navigateTo(nextScreen, nextGame = currentGame) {
   if (currentScreen === "giocatori" && nextScreen !== "giocatori") {
     selectedPlayerIds.clear();
   }
+  if (nextScreen === "splid" && currentScreen !== "splid") {
+    splidViewMode = "ultima";
+    splidShowProposals = false;
+  }
   currentScreen = nextScreen;
   currentGame = nextGame;
   armBackGuard();
@@ -1360,7 +1473,6 @@ function armBackGuard() {
   } catch (_) {}
 }
 
-// Tasto Indietro di Android: chiude popup/selezione attiva, altrimenti riporta SEMPRE direttamente alla partita
 window.addEventListener("popstate", () => {
   if (activeModalCancel) {
     activeModalCancel();
@@ -1384,11 +1496,9 @@ window.addEventListener("popstate", () => {
  * APPLICAZIONE FONT A TUTTA L'APP E SFONDO AL TAVOLO DEL GIOCO SELEZIONATO
  * ========================================================================== */
 function applyVisualPrefs(mainEl) {
-  // 1) Font unico globale applicato a tutta l'app (:root -> --app-font)
   const fontOpt = FONT_OPTIONS.find((f) => f.id === gamePrefs.appFontId) || FONT_OPTIONS[0];
   document.documentElement.style.setProperty("--app-font", fontOpt.cssVar);
 
-  // 2) Sfondo tavolo applicato solo quando siamo nella schermata di gioco
   for (const pat of BG_PATTERNS) {
     mainEl.classList.remove(pat.cssClass);
   }
@@ -1411,7 +1521,7 @@ function applyVisualPrefs(mainEl) {
 }
 
 /* ==========================================================================
- * LOGICA MENU "GIOCATORI"
+ * LOGICA MENU "GIOCATORI" (con controllo saldo storico Splid su Elimina)
  * ========================================================================== */
 function openAddPlayerDialog() {
   showInputPopup({
@@ -1488,11 +1598,12 @@ function openDeletePlayersFlow() {
   if (selectedPlayerIds.size < 1 || isAnyGameInProgress()) return;
   const ids = [...selectedPlayerIds];
 
+  // Controllo saldo storico in Splid: consentito solo se saldo = 0
   if (FEATURES.splidBalanceCheckEnabled) {
     const nonZero = ids
       .map((id) => ({
         player: appState.playersById.get(id),
-        balance: appState.splid.historicalBalances[id] || 0
+        balance: Math.trunc(Number(appState.splid.historicalBalances[id]) || 0)
       }))
       .filter((x) => x.player && x.balance !== 0);
 
@@ -1502,7 +1613,7 @@ function openDeletePlayersFlow() {
         .join(", ");
       showInfoPopup(
         "Impossibile eliminare",
-        `Il saldo storico in Splid deve essere 0. Giocatori con saldo aperto: ${listStr}.`
+        `Per eliminare un giocatore il suo saldo storico in Splid deve essere € 0,00. Giocatori con saldo aperto: ${listStr}.`
       );
       return;
     }
@@ -1687,7 +1798,7 @@ async function handleBriscolaOutcomeTap(outcomeCode) {
     </div>
   `;
 
-  showTimedPopup("Mano conclusa", complimentiHtml, 2000, () => {
+  showTimedPopup("Mano conclusa", complimentiHtml, POPUP_DURATION_MS, () => {
     if (matchJustWon && matchWinnerNames.length > 0) {
       const verb = matchWinnerNames.length === 1 ? "ha vinto" : "hanno vinto";
       const winText = `${formatItalianNamesList(matchWinnerNames)} ${verb}`;
@@ -2147,7 +2258,180 @@ function handleCavalliUndoLastHand() {
 }
 
 /* ==========================================================================
- * HELPER INTESTAZIONE UNIFICATA PER I MENU (supporta leftElement e rightElement)
+ * LOGICA SPLID (REGISTRO CONTI, SPARTISCI BOTTINO, PAGAMENTI E STORNI)
+ * ========================================================================== */
+function openSplidManualPaymentDialog() {
+  // Giocatori selezionabili: in vista "Ultima" i partecipanti all'ultima sessione (o attivi se vuota);
+  // in vista "Storico" tutti i giocatori coinvolti nei conti + gli attivi in anagrafica.
+  const candidateIds = new Set();
+  if (splidViewMode === "ultima" && appState.splid.lastSessionId) {
+    for (const pid of Object.keys(appState.splid.lastSessionBalances)) {
+      candidateIds.add(pid);
+    }
+  } else {
+    for (const pid of Object.keys(appState.splid.historicalBalances)) {
+      candidateIds.add(pid);
+    }
+  }
+  for (const p of appState.activePlayers) {
+    candidateIds.add(p.id);
+  }
+
+  const playersList = [...candidateIds]
+    .map((id) => appState.playersById.get(id))
+    .filter((p) => p && !p.mergedInto)
+    .sort((a, b) => a.name.localeCompare(b.name, "it", { sensitivity: "base" }));
+
+  if (playersList.length < 2) {
+    showInfoPopup(
+      "Registra pagamento",
+      "Servono almeno 2 giocatori per registrare un pagamento."
+    );
+    return;
+  }
+
+  // Pre-seleziona automaticamente il maggior debitore come "Chi paga" e il maggior creditore come "Chi riceve"
+  const activeBalances =
+    splidViewMode === "ultima"
+      ? appState.splid.lastSessionBalances
+      : appState.splid.historicalBalances;
+  const suggestions = computeGreedySettlements(activeBalances);
+  const defaultFromId = suggestions[0] ? suggestions[0].fromId : playersList[0].id;
+  const defaultToId = suggestions[0]
+    ? suggestions[0].toId
+    : playersList.find((p) => p.id !== defaultFromId)?.id || playersList[1].id;
+  const defaultAmountStr = suggestions[0]
+    ? formatCentsPlainInput(suggestions[0].cents)
+    : "";
+
+  closePopup();
+  const modeScopeText =
+    splidViewMode === "ultima"
+      ? "Pagamento sessione corrente/ultima (aggiorna sia Ultima sia Storico):"
+      : "Pagamento fuori sessione (aggiorna solo lo Storico):";
+
+  document.getElementById("modal-title").textContent = "Registra pagamento";
+  const body = document.getElementById("modal-body");
+
+  const scopeNote = document.createElement("div");
+  scopeNote.style.fontSize = "12px";
+  scopeNote.style.color = "#444";
+  scopeNote.style.marginBottom = "8px";
+  scopeNote.textContent = modeScopeText;
+  body.appendChild(scopeNote);
+
+  // Campo 1: Chi paga
+  const grpFrom = document.createElement("div");
+  grpFrom.className = "modal-field-group";
+  grpFrom.innerHTML = `<label class="modal-field-label">Chi paga:</label>`;
+  const selFrom = document.createElement("select");
+  selFrom.className = "w2k-select";
+  selFrom.style.width = "100%";
+  for (const p of playersList) {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.name;
+    if (p.id === defaultFromId) opt.selected = true;
+    selFrom.appendChild(opt);
+  }
+  grpFrom.appendChild(selFrom);
+  body.appendChild(grpFrom);
+
+  // Campo 2: Chi riceve
+  const grpTo = document.createElement("div");
+  grpTo.className = "modal-field-group";
+  grpTo.innerHTML = `<label class="modal-field-label">Chi riceve:</label>`;
+  const selTo = document.createElement("select");
+  selTo.className = "w2k-select";
+  selTo.style.width = "100%";
+  for (const p of playersList) {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.name;
+    if (p.id === defaultToId) opt.selected = true;
+    selTo.appendChild(opt);
+  }
+  grpTo.appendChild(selTo);
+  body.appendChild(grpTo);
+
+  // Campo 3: Importo in €
+  const grpAmt = document.createElement("div");
+  grpAmt.className = "modal-field-group";
+  grpAmt.innerHTML = `<label class="modal-field-label">Importo (€):</label>`;
+  const amtInput = document.createElement("input");
+  amtInput.type = "text";
+  amtInput.inputMode = "decimal";
+  amtInput.className = "modal-input";
+  amtInput.placeholder = "0,50";
+  amtInput.value = defaultAmountStr;
+  grpAmt.appendChild(amtInput);
+  body.appendChild(grpAmt);
+
+  const errBox = document.createElement("div");
+  errBox.className = "modal-error";
+  body.appendChild(errBox);
+
+  const trySubmit = async () => {
+    const fromId = selFrom.value;
+    const toId = selTo.value;
+    if (!fromId || !toId || fromId === toId) {
+      errBox.textContent = "Chi paga e chi riceve devono essere due giocatori diversi.";
+      return;
+    }
+    const cents = parseBetInputToCents(amtInput.value);
+    if (cents === null) {
+      errBox.textContent = "Inserisci un importo valido maggiore di 0 (es. 2,50).";
+      amtInput.focus();
+      return;
+    }
+
+    const sessionIdToLog =
+      splidViewMode === "ultima" && appState.splid.lastSessionId
+        ? appState.splid.lastSessionId
+        : null;
+
+    closePopup();
+    await appendEvent("SPLID_PAYMENT", {
+      sessionId: sessionIdToLog,
+      fromId,
+      toId,
+      cents
+    });
+    showFlash("Pagamento registrato");
+  };
+
+  amtInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      trySubmit();
+    }
+  });
+
+  const actions = document.getElementById("modal-actions");
+  const okBtn = document.createElement("button");
+  okBtn.type = "button";
+  okBtn.className = "w2k-btn";
+  okBtn.textContent = "OK";
+  okBtn.onclick = trySubmit;
+
+  const cancelBtn = document.createElement("button");
+  cancelBtn.type = "button";
+  cancelBtn.className = "w2k-btn";
+  cancelBtn.textContent = "Annulla";
+  cancelBtn.onclick = () => closePopup();
+
+  actions.append(okBtn, cancelBtn);
+  activeModalCancel = () => closePopup();
+
+  document.getElementById("modal-overlay").classList.remove("hidden");
+  setTimeout(() => {
+    amtInput.focus();
+    amtInput.select();
+  }, 30);
+}
+
+/* ==========================================================================
+ * HELPER INTESTAZIONE UNIFICATA PER I MENU
  * ========================================================================== */
 function createMenuHeaderBar(titleText, subtitleText = "", rightElement = null, leftElement = null) {
   const bar = document.createElement("div");
@@ -2236,7 +2520,6 @@ function renderTopAndBottomBars() {
     }
   }
 
-  // Barra dei giochi nascosta sia in "Giocatori" sia in "Opzioni"
   bottomBar.classList.toggle(
     "hidden",
     currentScreen === "giocatori" || currentScreen === "opzioni"
@@ -2401,7 +2684,7 @@ function renderGiocatoriScreen(container) {
 }
 
 /* ==========================================================================
- * SCHERMATE DI GIOCO "BRISCOLA A 5" E "CAVALLI" (con barra inferiore e Annulla ultima mano)
+ * SCHERMATE DI GIOCO "BRISCOLA A 5" E "CAVALLI"
  * ========================================================================== */
 function renderBriscolaGameScreen(container) {
   const cards = getCardsRenderer();
@@ -2519,7 +2802,6 @@ function renderBriscolaGameScreen(container) {
   }
   bottomHalf.appendChild(outcomeGrid);
 
-  // Barra inferiore uguale a quella dei Cavalli con "Annulla ultima mano" a sinistra
   const bottomStrip = document.createElement("div");
   bottomStrip.className = "game-bottom-strip";
 
@@ -2660,7 +2942,6 @@ function renderCavalliGameScreen(container) {
   winnerPrompt.textContent = "Selezionare il cavallo vincente";
   middleBlock.appendChild(winnerPrompt);
 
-  // Barra inferiore: a sinistra "Annulla ultima mano", a destra "Valore della giocata" + input
   const bottomStrip = document.createElement("div");
   bottomStrip.className = "game-bottom-strip";
 
@@ -2717,7 +2998,7 @@ function renderCavalliGameScreen(container) {
 }
 
 /* ==========================================================================
- * MENU "GESTIONE" (senza Annulla ultima mano, con Statistiche ancorato in basso)
+ * MENU "GESTIONE"
  * ========================================================================== */
 function renderGestioneScreen(container) {
   const cards = getCardsRenderer();
@@ -2799,7 +3080,7 @@ function renderGestioneScreen(container) {
     return;
   }
 
-  // GESTIONE BRISCOLA A 5 (bottone Statistiche ancorato in basso come nei Cavalli)
+  // GESTIONE BRISCOLA A 5
   const b = appState.briscola;
   const wrap = document.createElement("div");
   wrap.className = "menu-screen";
@@ -2896,7 +3177,7 @@ function renderGestioneScreen(container) {
 }
 
 /* ==========================================================================
- * SCHERMATA "STATISTICHE" (con tasto "‹ Gestione" in alto a sinistra)
+ * SCHERMATA "STATISTICHE"
  * ========================================================================== */
 function renderStatisticheScreen(container) {
   const gameTitle = currentGame === "briscola" ? "Briscola a 5" : "Cavalli";
@@ -3119,7 +3400,7 @@ function renderStatisticheScreen(container) {
 }
 
 /* ==========================================================================
- * MENU "OPZIONI" UNIFICATO (Sfondo Briscola, Sfondo Cavalli, Font App, Sincronizza)
+ * MENU "OPZIONI" (Sfondo tavolo - <gioco>, Font app, Sincronizza in basso)
  * ========================================================================== */
 function buildGameBackgroundBox(gameKey, sectionLabel) {
   const pref = gamePrefs[gameKey];
@@ -3217,14 +3498,15 @@ function buildGameBackgroundBox(gameKey, sectionLabel) {
 function renderOpzioniScreen(container) {
   const wrap = document.createElement("div");
   wrap.className = "menu-screen";
+  wrap.style.height = "100%";
 
   wrap.appendChild(createMenuHeaderBar("Opzioni"));
 
-  // 1) Sfondo Briscola a 5
-  wrap.appendChild(buildGameBackgroundBox("briscola", "Sfondo — Briscola a 5"));
+  // 1) Sfondo tavolo - Briscola a 5
+  wrap.appendChild(buildGameBackgroundBox("briscola", "Sfondo tavolo - Briscola a 5"));
 
-  // 2) Sfondo Cavalli
-  wrap.appendChild(buildGameBackgroundBox("cavalli", "Sfondo — Cavalli"));
+  // 2) Sfondo tavolo - Cavalli
+  wrap.appendChild(buildGameBackgroundBox("cavalli", "Sfondo tavolo - Cavalli"));
 
   // 3) Carattere (Font) per tutta l'app
   const fontBox = document.createElement("div");
@@ -3253,9 +3535,10 @@ function renderOpzioniScreen(container) {
   fontBox.appendChild(fontGrid);
   wrap.appendChild(fontBox);
 
-  // 4) Bottone "Sincronizza" + versione piccola
-  const syncBox = document.createElement("div");
-  syncBox.className = "w2k-box";
+  // 4) Bottone "Sincronizza" in basso nella schermata + versione piccola
+  const bottomBlock = document.createElement("div");
+  bottomBlock.className = "opzioni-bottom-block";
+
   const syncBtn = document.createElement("button");
   syncBtn.type = "button";
   syncBtn.className = "w2k-btn sync-btn-main";
@@ -3266,67 +3549,251 @@ function renderOpzioniScreen(container) {
       "Il collegamento con Google Apps Script e Google Drive verrà attivato nella Tappa 6."
     );
   };
-  syncBox.appendChild(syncBtn);
-  wrap.appendChild(syncBox);
 
   const ver = document.createElement("div");
   ver.className = "version-note";
   ver.textContent = `Versione: ${APP_VERSION} — Eventi locali: ${eventLog.length}`;
-  wrap.appendChild(ver);
+
+  bottomBlock.append(syncBtn, ver);
+  wrap.appendChild(bottomBlock);
 
   container.appendChild(wrap);
 }
 
 /* ==========================================================================
- * ANTEPRIMA SPLID (con tasto "‹ Gestione" in alto a sinistra, completata in Tappa 5)
+ * SCHERMATA "SPLID" COMPLETA (REGISTRO CONTI CAVALLI)
  * ========================================================================== */
-function renderSplidPlaceholder(container) {
+function renderSplidScreen(container) {
   const wrap = document.createElement("div");
   wrap.className = "menu-screen";
   wrap.style.height = "100%";
 
+  // Bottone in alto a destra: "Storico" quando siamo in "Ultima", e viceversa
+  const modeToggleBtn = document.createElement("button");
+  modeToggleBtn.type = "button";
+  modeToggleBtn.className = "w2k-btn splid-mode-btn";
+  modeToggleBtn.textContent = splidViewMode === "ultima" ? "Storico" : "Ultima";
+  modeToggleBtn.onclick = () => {
+    splidViewMode = splidViewMode === "ultima" ? "storico" : "ultima";
+    splidShowProposals = false;
+    render();
+  };
+
+  const subtitle =
+    splidViewMode === "ultima"
+      ? appState.cavalli.inProgress
+        ? "Ultima sessione (in corso)"
+        : "Ultima sessione"
+      : "Storico complessivo";
+
   wrap.appendChild(
-    createMenuHeaderBar("Splid", "Registro Conti — Cavalli", null, createBackToGestioneButton())
+    createMenuHeaderBar(
+      "Splid",
+      subtitle,
+      modeToggleBtn,
+      createBackToGestioneButton()
+    )
   );
 
-  const listBox = document.createElement("div");
-  listBox.className = "players-list-box";
+  const balancesMap =
+    splidViewMode === "ultima"
+      ? appState.splid.lastSessionBalances
+      : appState.splid.historicalBalances;
 
-  const entries = Object.entries(appState.splid.lastSessionBalances || {})
+  const entries = Object.entries(balancesMap || {})
     .map(([pid, cents]) => ({
       player: appState.playersById.get(pid),
-      cents
+      cents: Math.trunc(Number(cents) || 0)
     }))
-    .filter((x) => x.player)
+    .filter((x) => x.player && !x.player.mergedInto)
     .sort((a, b) => a.player.name.localeCompare(b.player.name, "it", { sensitivity: "base" }));
+
+  const scrollArea = document.createElement("div");
+  scrollArea.className = "splid-scroll-area";
+
+  // 1) Elenco saldi giocatori (crediti in verde con "+", debiti in rosso con "−")
+  const balBox = document.createElement("div");
+  balBox.className = "splid-balances-box";
 
   if (entries.length === 0) {
     const empty = document.createElement("div");
     empty.className = "players-empty";
-    empty.textContent = "Nessuna sessione di Cavalli registrata finora.";
-    listBox.appendChild(empty);
+    empty.textContent =
+      splidViewMode === "ultima"
+        ? "Nessuna sessione di Cavalli registrata finora."
+        : "Nessun movimento storico registrato finora.";
+    balBox.appendChild(empty);
   } else {
     for (const item of entries) {
       const row = document.createElement("div");
-      row.className = "roster-row";
+      row.className = "splid-balance-row";
       const cls =
-        item.cents > 0 ? "splid-balance-pos" : item.cents < 0 ? "splid-balance-neg" : "";
+        item.cents > 0
+          ? "splid-balance-pos"
+          : item.cents < 0
+          ? "splid-balance-neg"
+          : "splid-balance-zero";
       row.innerHTML = `
         <span>${escapeHtml(item.player.name)}</span>
         <span class="${cls}">${formatEuro(item.cents, item.cents > 0)}</span>
       `;
-      listBox.appendChild(row);
+      balBox.appendChild(row);
     }
   }
-  wrap.appendChild(listBox);
+  scrollArea.appendChild(balBox);
 
-  const noteBox = document.createElement("div");
-  noteBox.className = "w2k-box";
-  noteBox.style.fontSize = "12.5px";
-  noteBox.textContent =
-    "Nella prossima tappa (Tappa 5) attiviamo Storico/Ultima, Spartisci bottino, Registra pagamento e il controllo saldo su Elimina.";
-  wrap.appendChild(noteBox);
+  // 2) Bottoni "Spartisci bottino" e "Registra pagamento"
+  const actionsRow = document.createElement("div");
+  actionsRow.className = "splid-actions-row";
 
+  const splitBtn = document.createElement("button");
+  splitBtn.type = "button";
+  splitBtn.className = "w2k-btn";
+  splitBtn.textContent = splidShowProposals ? "Nascondi spartizione" : "Spartisci bottino";
+  splitBtn.onclick = () => {
+    splidShowProposals = !splidShowProposals;
+    render();
+  };
+
+  const regPayBtn = document.createElement("button");
+  regPayBtn.type = "button";
+  regPayBtn.className = "w2k-btn";
+  regPayBtn.textContent = "Registra pagamento";
+  regPayBtn.onclick = openSplidManualPaymentDialog;
+
+  actionsRow.append(splitBtn, regPayBtn);
+  scrollArea.appendChild(actionsRow);
+
+  // 3) Proposte greedy "Spartisci bottino" con bottone "Segna come pagato"
+  if (splidShowProposals) {
+    const propBox = document.createElement("div");
+    propBox.className = "w2k-box";
+
+    const propTitle = document.createElement("h3");
+    propTitle.className = "section-title";
+    propTitle.textContent = "Pagamenti consigliati per pareggiare";
+    propBox.appendChild(propTitle);
+
+    const proposals = computeGreedySettlements(balancesMap);
+    if (proposals.length === 0) {
+      const allEven = document.createElement("div");
+      allEven.style.fontSize = "13px";
+      allEven.style.color = "#1f7a1f";
+      allEven.style.fontWeight = "700";
+      allEven.textContent = "Tutti i conti sono già in pareggio (€ 0,00).";
+      propBox.appendChild(allEven);
+    } else {
+      for (const tr of proposals) {
+        const fromP = appState.playersById.get(tr.fromId);
+        const toP = appState.playersById.get(tr.toId);
+        if (!fromP || !toP) continue;
+
+        const card = document.createElement("div");
+        card.className = "splid-item-card";
+
+        const info = document.createElement("div");
+        info.className = "splid-item-info";
+        info.innerHTML = `<strong>${escapeHtml(fromP.name)}</strong> → <strong>${escapeHtml(toP.name)}</strong><span class="splid-item-sub">${formatEuro(tr.cents)}</span>`;
+
+        const payBtn = document.createElement("button");
+        payBtn.type = "button";
+        payBtn.className = "w2k-btn splid-item-btn paid-btn";
+        payBtn.textContent = "Segna come pagato";
+        payBtn.onclick = async () => {
+          const sessionIdToLog =
+            splidViewMode === "ultima" && appState.splid.lastSessionId
+              ? appState.splid.lastSessionId
+              : null;
+          await appendEvent("SPLID_PAYMENT", {
+            sessionId: sessionIdToLog,
+            fromId: tr.fromId,
+            toId: tr.toId,
+            cents: tr.cents
+          });
+          showFlash("Pagamento segnato");
+        };
+
+        card.append(info, payBtn);
+        propBox.appendChild(card);
+      }
+    }
+
+    scrollArea.appendChild(propBox);
+  }
+
+  // 4) Elenco dei pagamenti registrati nella vista corrente, ciascuno annullabile con conferma
+  const visiblePayments = (appState.splid.payments || [])
+    .filter((p) => {
+      if (splidViewMode === "ultima") {
+        return Boolean(appState.splid.lastSessionId) && p.sessionId === appState.splid.lastSessionId;
+      }
+      return true;
+    })
+    .slice()
+    .reverse();
+
+  const payListBox = document.createElement("div");
+  payListBox.className = "w2k-box";
+
+  const payListTitle = document.createElement("h3");
+  payListTitle.className = "section-title";
+  payListTitle.textContent =
+    splidViewMode === "ultima"
+      ? "Pagamenti registrati (ultima sessione)"
+      : "Pagamenti registrati (storico)";
+  payListBox.appendChild(payListTitle);
+
+  if (visiblePayments.length === 0) {
+    const noPay = document.createElement("div");
+    noPay.style.fontSize = "12.5px";
+    noPay.style.color = "#555";
+    noPay.textContent = "Nessun pagamento registrato.";
+    payListBox.appendChild(noPay);
+  } else {
+    for (const pay of visiblePayments) {
+      const fromP = appState.playersById.get(pay.fromId);
+      const toP = appState.playersById.get(pay.toId);
+      const fromName = fromP ? fromP.name : pay.fromId;
+      const toName = toP ? toP.name : pay.toId;
+      const when = formatShortDateTime(pay.ts);
+      const scopeTag =
+        splidViewMode === "storico"
+          ? pay.sessionId
+            ? " • da sessione"
+            : " • fuori sessione"
+          : "";
+
+      const card = document.createElement("div");
+      card.className = "splid-item-card";
+
+      const info = document.createElement("div");
+      info.className = "splid-item-info";
+      info.innerHTML = `${escapeHtml(fromName)} → ${escapeHtml(toName)}: <strong>${formatEuro(pay.cents)}</strong><span class="splid-item-sub">${escapeHtml(when + scopeTag)}</span>`;
+
+      const voidBtn = document.createElement("button");
+      voidBtn.type = "button";
+      voidBtn.className = "w2k-btn splid-item-btn void-btn";
+      voidBtn.textContent = "Annulla";
+      voidBtn.onclick = () => {
+        showConfirmPopup(
+          "Annulla pagamento",
+          `Annullare il pagamento di ${formatEuro(pay.cents)} da ${fromName} a ${toName}?`,
+          async () => {
+            await appendEvent("SPLID_PAYMENT_VOID", {
+              targetEventId: pay.eventId
+            });
+            showFlash("Pagamento annullato");
+          }
+        );
+      };
+
+      card.append(info, voidBtn);
+      payListBox.appendChild(card);
+    }
+  }
+
+  scrollArea.appendChild(payListBox);
+  wrap.appendChild(scrollArea);
   container.appendChild(wrap);
 }
 
@@ -3344,7 +3811,7 @@ function render() {
   } else if (currentScreen === "statistiche") {
     renderStatisticheScreen(main);
   } else if (currentScreen === "splid") {
-    renderSplidPlaceholder(main);
+    renderSplidScreen(main);
   } else if (currentScreen === "opzioni") {
     renderOpzioniScreen(main);
   } else {

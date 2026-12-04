@@ -53,7 +53,6 @@
   --font-sitka: "SpectralLocal", "Sitka Heading", Spectral, "Libre Baskerville", Palatino, Georgia, serif;
   --font-courier: "CousineLocal", Cousine, "Courier New", "Liberation Mono", monospace;
 
-  /* Font globale unico applicato a TUTTA l'app */
   --app-font: var(--font-sans);
 }
 
@@ -415,7 +414,7 @@ input, textarea, select {
   text-underline-offset: 2px;
 }
 
-/* INTESTAZIONE UNIFICATA E CENTRATA PER I MENU (con supporto bottone "‹ Gestione" a sinistra) */
+/* INTESTAZIONE UNIFICATA E CENTRATA PER I MENU */
 .menu-screen {
   min-height: 100%;
   display: flex;
@@ -446,11 +445,16 @@ input, textarea, select {
   justify-content: flex-end;
 }
 
-.submenu-back-btn {
+.submenu-back-btn,
+.splid-mode-btn {
   padding: 5px 7px;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.splid-mode-btn {
+  color: #0a246a;
 }
 
 .menu-header-title {
@@ -639,7 +643,6 @@ input, textarea, select {
   border-bottom: 1.5px solid var(--w2k-light);
 }
 
-/* Bottoni di Gestione ancorati in fondo come nei Cavalli */
 .gestione-buttons-bottom {
   display: flex;
   flex-direction: column;
@@ -764,7 +767,7 @@ input, textarea, select {
   margin-left: auto;
 }
 
-/* MENU "OPZIONI" (UNIFICATO PER ENTRAMBI I GIOCHI) */
+/* MENU "OPZIONI" (UNIFICATO, CON SINCRONIZZA IN BASSO) */
 .bg-swatches-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -849,6 +852,15 @@ input, textarea, select {
   border: 2.5px solid #0a246a;
   background-color: #dbe8f8;
   font-weight: 700;
+}
+
+.opzioni-bottom-block {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .sync-btn-main {
@@ -992,6 +1004,97 @@ input, textarea, select {
 
 .stat-roles-table tr:last-child td {
   border-bottom: 0;
+}
+
+/* ==========================================================================
+ * SCHERMATA "SPLID" COMPLETA (REGISTRO CONTI)
+ * ========================================================================== */
+.splid-scroll-area {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.splid-balances-box {
+  background-color: #ffffff;
+  border-top: 1.5px solid var(--w2k-dark);
+  border-left: 1.5px solid var(--w2k-dark);
+  border-right: 1.5px solid var(--w2k-light);
+  border-bottom: 1.5px solid var(--w2k-light);
+}
+
+.splid-balance-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 11px;
+  border-bottom: 1px solid #e6e6e6;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.splid-balance-row:last-child {
+  border-bottom: 0;
+}
+
+.splid-balance-pos { color: var(--w2k-green); font-weight: 800; }
+.splid-balance-neg { color: var(--w2k-red); font-weight: 800; }
+.splid-balance-zero { color: #333333; font-weight: 700; }
+
+.splid-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.splid-actions-row .w2k-btn {
+  padding: 9px 6px;
+  font-size: 13px;
+}
+
+.splid-item-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  background-color: #ffffff;
+  border: 1px solid #c8c8c8;
+  border-radius: 2px;
+  margin-top: 5px;
+  font-size: 13px;
+}
+
+.splid-item-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.splid-item-sub {
+  display: block;
+  font-size: 11px;
+  color: var(--w2k-muted);
+}
+
+.splid-item-btn {
+  padding: 5px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.splid-item-btn.paid-btn {
+  color: var(--w2k-green);
+  font-weight: 700;
+}
+
+.splid-item-btn.void-btn {
+  color: var(--w2k-red);
 }
 
 /* ==========================================================================
@@ -1419,7 +1522,7 @@ input, textarea, select {
   cursor: default;
 }
 
-/* Barra inferiore di partita uguale per Briscola a 5 e Cavalli */
+/* Barra inferiore di partita uguale per Briscola a 5 e Cavalli ("Annulla ultima mano" in rosso) */
 .game-bottom-strip {
   margin: 0 -6px;
   min-height: 38px;
@@ -1440,6 +1543,8 @@ input, textarea, select {
 .strip-undo-btn {
   padding: 5px 8px;
   font-size: 12px;
+  font-weight: 700;
+  color: var(--w2k-red);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -1470,15 +1575,11 @@ input, textarea, select {
   color: #777777;
 }
 
-.splid-balance-pos { color: var(--w2k-green); font-weight: 800; }
-.splid-balance-neg { color: var(--w2k-red); font-weight: 800; }
-
 .version-note {
   font-size: 11px;
   color: var(--w2k-muted);
   text-align: right;
-  margin-top: auto;
-  padding-top: 6px;
+  padding-top: 2px;
 }
 
 /* MESSAGGIO FLASH */
@@ -1555,9 +1656,20 @@ input, textarea, select {
   line-height: 1.4;
 }
 
+.modal-field-group {
+  margin-bottom: 9px;
+}
+
+.modal-field-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+
 .modal-input {
   width: 100%;
-  margin-top: 8px;
+  margin-top: 4px;
   padding: 7px 8px;
   font-size: 15px;
   background-color: #ffffff;
