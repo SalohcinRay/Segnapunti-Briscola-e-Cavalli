@@ -117,27 +117,39 @@ input, textarea, select {
     0 0 16px rgba(0, 0, 0, 0.5);
 }
 
-/* BARRA BLU DEL TITOLO IN ALTO (sempre sopra la tenda mentre scorre) */
+/* BARRA BLU DEL TITOLO IN ALTO (con logo PNG 18x18 a sinistra) */
 .window-titlebar {
   background: linear-gradient(90deg, #0a246a 0%, #3a6ea5 100%);
   color: #ffffff;
-  padding: 4px 8px;
+  padding: 4px 7px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  gap: 6px;
   flex-shrink: 0;
   margin-bottom: 2px;
   position: relative;
   z-index: 60;
 }
 
+.window-title-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  flex-shrink: 0;
+  display: block;
+}
+
 .window-title-text {
   color: #ffffff;
   font-family: inherit;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.2px;
+  letter-spacing: 0.15px;
   line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Stile bottoni rettangolari smussati stile Windows 2000 */

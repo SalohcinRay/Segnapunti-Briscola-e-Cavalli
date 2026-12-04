@@ -1,4 +1,4 @@
-const CACHE_NAME = "segnapunti-cache-v1.6.1-curtain";
+const CACHE_NAME = "segnapunti-cache-v1.6.2";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -6,7 +6,7 @@ const CORE_ASSETS = [
   "./cards.js",
   "./app.js",
   "./manifest.json",
-  "./icon.svg"
+  "./icon.png"
 ];
 
 const OPTIONAL_ASSETS = [
