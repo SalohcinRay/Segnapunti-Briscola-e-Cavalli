@@ -1,4 +1,4 @@
-const CACHE_NAME = "segnapunti-cache-v1.6.2";
+const CACHE_NAME = "segnapunti-cache-v1.6.3-fast";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -64,8 +64,27 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Immagini e font: carica ISTANTANEAMENTE dalla memoria del telefono (Cache-First)
+  const isStaticMedia = /\.(png|jpg|jpeg|svg|webp|ico|woff2?)$/i.test(url.pathname);
+  if (isStaticMedia) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((networkResp) => {
+          if (networkResp && networkResp.status === 200 && url.origin === self.location.origin) {
+            const clone = networkResp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+          }
+          return networkResp;
+        });
+      })
+    );
+    return;
+  }
+
+  // HTML, JS, CSS: controlla aggiornamenti ma senza bloccare se la rete è lenta
   event.respondWith(
-    fetch(req, { cache: "no-cache" })
+    fetch(req)
       .then((networkResp) => {
         if (networkResp && networkResp.status === 200 && url.origin === self.location.origin) {
           const clone = networkResp.clone();
