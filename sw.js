@@ -1,4 +1,4 @@
-const CACHE_NAME = "segnapunti-cache-v1.5.0-tappa5";
+const CACHE_NAME = "segnapunti-cache-v1.6.1-curtain";
 const CORE_ASSETS = [
   "./",
   "./index.html",

@@ -42,9 +42,13 @@
   --w2k-purple: #6a1b9a;
   --w2k-selection: #cfe0f5;
 
-  --border-giocatori: #2e8b3c;
-  --border-gestione: #e67e00;
-  --border-opzioni: #cc1f1f;
+  /* Grigi "sporcati" ben riconoscibili su schermi smartphone ma sobri in stile W2K */
+  --tint-giocatori-bg: #aebfae;   /* grigio sporcato di verde */
+  --tint-giocatori-box: #cddbce;
+  --tint-gestione-bg: #dec0a4;    /* grigio sporcato di arancione */
+  --tint-gestione-box: #edd9c7;
+  --tint-opzioni-bg: #dcd59c;     /* grigio sporcato di giallo */
+  --tint-opzioni-box: #ebe6be;
 
   --font-sans: Tahoma, "DejaVu Sans", Verdana, sans-serif;
   --font-arial: "ArimoLocal", Arimo, Arial, "Liberation Sans", sans-serif;
@@ -54,6 +58,10 @@
   --font-courier: "CousineLocal", Cousine, "Courier New", "Liberation Mono", monospace;
 
   --app-font: var(--font-sans);
+
+  /* Coordinate dinamiche calcolate da JS per la tenda */
+  --curtain-top: 58px;
+  --curtain-bottom-partial: 190px;
 }
 
 *, *::before, *::after {
@@ -109,7 +117,7 @@ input, textarea, select {
     0 0 16px rgba(0, 0, 0, 0.5);
 }
 
-/* BARRA BLU DEL TITOLO IN ALTO */
+/* BARRA BLU DEL TITOLO IN ALTO (sempre sopra la tenda mentre scorre) */
 .window-titlebar {
   background: linear-gradient(90deg, #0a246a 0%, #3a6ea5 100%);
   color: #ffffff;
@@ -119,6 +127,8 @@ input, textarea, select {
   justify-content: flex-start;
   flex-shrink: 0;
   margin-bottom: 2px;
+  position: relative;
+  z-index: 60;
 }
 
 .window-title-text {
@@ -169,7 +179,7 @@ input, textarea, select {
   cursor: default;
 }
 
-/* MENU PRINCIPALE IN ALTO: 4 bottoni identica larghezza */
+/* MENU PRINCIPALE IN ALTO (z-index: 60 così la tenda esce da sotto questa barra!) */
 .top-bar {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -179,7 +189,8 @@ input, textarea, select {
   background-color: var(--w2k-bg);
   border-bottom: 1.5px solid var(--w2k-shadow);
   flex-shrink: 0;
-  z-index: 10;
+  position: relative;
+  z-index: 60;
 }
 
 .menu-btn {
@@ -208,7 +219,7 @@ input, textarea, select {
   color: var(--w2k-red);
 }
 
-/* AREA CENTRALE, SFONDI DI GIOCO E BORDI COLORATI MENU */
+/* AREA CENTRALE DELLA PARTITA */
 .main-area {
   flex: 1 1 auto;
   min-height: 0;
@@ -222,21 +233,87 @@ input, textarea, select {
   border-left: 1px solid var(--w2k-shadow);
   border-right: 1px solid var(--w2k-light);
   border-bottom: 1px solid var(--w2k-light);
+  position: relative;
+  z-index: 5;
 }
 
-.main-area.frame-giocatori {
-  border: 4px solid var(--border-giocatori);
-  background: var(--w2k-bg) !important;
+/* ==========================================================================
+ * TENDA A SCORRIMENTO PER LE 3 SCHERMATE MENU (#menu-curtain)
+ * ========================================================================== */
+.menu-curtain {
+  position: absolute;
+  top: var(--curtain-top);
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  z-index: 45;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--w2k-bg);
+  border-top: 1px solid var(--w2k-shadow);
+  border-left: 1.5px solid var(--w2k-light);
+  border-right: 1.5px solid var(--w2k-dark);
+  border-bottom: 2.5px solid var(--w2k-dark);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.38);
+
+  /* Stato chiuso: ritirata verso l'alto sopra il tavolo */
+  transform: translateY(-104%);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    transform 0.30s cubic-bezier(0.22, 0.8, 0.26, 1),
+    bottom 0.24s ease,
+    background-color 0.20s ease,
+    visibility 0s linear 0.30s;
 }
 
-.main-area.frame-gestione {
-  border: 4px solid var(--border-gestione);
-  background: var(--w2k-bg) !important;
+/* Stato aperto: scende dall'alto appoggiandosi sopra la partita */
+.menu-curtain.open {
+  transform: translateY(0);
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    transform 0.30s cubic-bezier(0.22, 0.8, 0.26, 1),
+    bottom 0.24s ease,
+    background-color 0.20s ease,
+    visibility 0s linear 0s;
 }
 
-.main-area.frame-opzioni {
-  border: 4px solid var(--border-opzioni);
-  background: var(--w2k-bg) !important;
+/* Tenda parziale (Gestione / Statistiche / Splid): lascia scoperta la Barra dei giochi */
+.menu-curtain.reach-partial {
+  bottom: var(--curtain-bottom-partial);
+}
+
+/* Tenda intera (Giocatori / Opzioni): arriva fino in fondo coprendo la Barra dei giochi */
+.menu-curtain.reach-full {
+  bottom: 3px;
+}
+
+/* Tinte "grigio sporcato" applicate alla tenda e ai suoi riquadri interni */
+.menu-curtain.tint-giocatori {
+  background-color: var(--tint-giocatori-bg);
+}
+.menu-curtain.tint-giocatori .w2k-box,
+.menu-curtain.tint-giocatori .stats-sort-bar {
+  background-color: var(--tint-giocatori-box);
+}
+
+.menu-curtain.tint-gestione {
+  background-color: var(--tint-gestione-bg);
+}
+.menu-curtain.tint-gestione .w2k-box,
+.menu-curtain.tint-gestione .stats-sort-bar {
+  background-color: var(--tint-gestione-box);
+}
+
+.menu-curtain.tint-opzioni {
+  background-color: var(--tint-opzioni-bg);
+}
+.menu-curtain.tint-opzioni .w2k-box,
+.menu-curtain.tint-opzioni .stats-sort-bar {
+  background-color: var(--tint-opzioni-box);
 }
 
 /* 8 Pattern classici e sobri per lo sfondo dell'area di gioco */
@@ -338,7 +415,7 @@ input, textarea, select {
      0      1px   4px rgba(0, 0, 0, 0.75);
 }
 
-/* BARRA DEI GIOCHI IN BASSO */
+/* BARRA DEI GIOCHI IN BASSO (z-index: 20 — resta visibile sotto la tenda corta di Gestione, ma viene coperta dalla tenda lunga z-index: 45 di Giocatori e Opzioni!) */
 .bottom-bar {
   background-color: #ffffff;
   padding: 5px;
@@ -347,11 +424,8 @@ input, textarea, select {
   gap: 6px;
   border-top: 1.5px solid var(--w2k-shadow);
   flex-shrink: 0;
-  z-index: 10;
-}
-
-.bottom-bar.hidden {
-  display: none !important;
+  position: relative;
+  z-index: 20;
 }
 
 .game-tab-btn {
@@ -417,6 +491,7 @@ input, textarea, select {
 /* INTESTAZIONE UNIFICATA E CENTRATA PER I MENU */
 .menu-screen {
   min-height: 100%;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   padding: 8px;
@@ -430,8 +505,8 @@ input, textarea, select {
   align-items: center;
   min-height: 34px;
   padding-bottom: 5px;
-  border-bottom: 1.5px solid var(--w2k-shadow);
-  box-shadow: 0 1px 0 var(--w2k-light);
+  border-bottom: 1.5px solid rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
   flex-shrink: 0;
 }
 
@@ -469,8 +544,8 @@ input, textarea, select {
 .menu-header-subtitle {
   display: block;
   font-size: 11.5px;
-  font-weight: 600;
-  color: var(--w2k-muted);
+  font-weight: 700;
+  color: #333333;
   margin-top: 1px;
 }
 
@@ -505,7 +580,7 @@ input, textarea, select {
 
 .players-hint {
   font-size: 12px;
-  color: var(--w2k-muted);
+  color: #2f2f2f;
   margin: 0;
   text-align: center;
 }
@@ -610,7 +685,7 @@ input, textarea, select {
   display: block;
   font-size: 11px;
   font-weight: 400;
-  color: var(--w2k-muted);
+  color: #444444;
   margin-top: 2px;
 }
 
@@ -767,7 +842,7 @@ input, textarea, select {
   margin-left: auto;
 }
 
-/* MENU "OPZIONI" (UNIFICATO, CON SINCRONIZZA IN BASSO) */
+/* MENU "OPZIONI" */
 .bg-swatches-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -780,7 +855,7 @@ input, textarea, select {
   align-items: center;
   gap: 3px;
   padding: 4px;
-  background-color: var(--w2k-bg);
+  background-color: #f4f2ea;
   border-radius: 3px;
   border: 1.5px solid var(--w2k-shadow);
   cursor: pointer;
@@ -1006,9 +1081,7 @@ input, textarea, select {
   border-bottom: 0;
 }
 
-/* ==========================================================================
- * SCHERMATA "SPLID" COMPLETA (REGISTRO CONTI)
- * ========================================================================== */
+/* SCHERMATA "SPLID" */
 .splid-scroll-area {
   flex: 1 1 auto;
   min-height: 0;
@@ -1098,7 +1171,7 @@ input, textarea, select {
 }
 
 /* ==========================================================================
- * SCHERMATA BRISCOLA A 5 E CAVALLI + BARRA INFERIORE DI PARTITA UNIFICATA
+ * SCHERMATA BRISCOLA A 5 E CAVALLI
  * ========================================================================== */
 .briscola-layout {
   flex: 1 1 auto;
@@ -1107,7 +1180,7 @@ input, textarea, select {
   flex-direction: column;
   justify-content: space-between;
   padding: 6px 6px 0 6px;
-  gap: 5px;
+  gap: 0;
 }
 
 .briscola-top-half {
@@ -1167,9 +1240,16 @@ input, textarea, select {
   flex: 1 1 56%;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 2px;
+  padding: 0 2px 5px 2px;
+}
+
+.briscola-prompt-spacer {
+  flex: 1 1 auto;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 0;
 }
 
 .briscola-prompt-center {
@@ -1177,7 +1257,14 @@ input, textarea, select {
   font-size: 17.5px;
   font-weight: 800;
   line-height: 1.15;
-  padding: 1px 0;
+  margin: 0;
+}
+
+.briscola-controls-stack {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .cards-5-row {
@@ -1522,7 +1609,6 @@ input, textarea, select {
   cursor: default;
 }
 
-/* Barra inferiore di partita uguale per Briscola a 5 e Cavalli ("Annulla ultima mano" in rosso) */
 .game-bottom-strip {
   margin: 0 -6px;
   min-height: 38px;
@@ -1577,7 +1663,7 @@ input, textarea, select {
 
 .version-note {
   font-size: 11px;
-  color: var(--w2k-muted);
+  color: #3f3f3f;
   text-align: right;
   padding-top: 2px;
 }

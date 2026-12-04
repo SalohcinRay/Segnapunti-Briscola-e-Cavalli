@@ -7,7 +7,7 @@ const URL_APPS_SCRIPT = "https://script.google.com/macros/s/AKfycbwlP8ZvTcS-s_Y7
 /* ==========================================================================
  * VERSIONE APP E COSTANTI GLOBALI
  * ========================================================================== */
-const APP_VERSION = "1.6.0";
+const APP_VERSION = "1.6.1";
 const SCHEMA_VERSION = 1;
 const POPUP_DURATION_MS = 1500;
 
@@ -482,9 +482,7 @@ function parseJsonLogText(rawText) {
         normalized.raw = serializeEventLine(normalized);
         byId.set(normalized.id, normalized);
       }
-    } catch (_) {
-      // Ignora eventuali righe non JSON presenti in un file sporco/iniziale
-    }
+    } catch (_) {}
   }
   const list = [...byId.values()];
   list.sort(compareEvents);
@@ -494,7 +492,6 @@ function parseJsonLogText(rawText) {
 async function replaceAllEventsAtomically(newEventsList) {
   const sorted = [...newEventsList].sort(compareEvents);
 
-  // Aggiorna il progressivo locale se nel log unificato ci sono eventi di questo stesso dispositivo
   const maxOwnSeq = sorted
     .filter((e) => e.dev === deviceId)
     .reduce((acc, e) => Math.max(acc, Number(e.seq) || 0), localSeq);
@@ -563,7 +560,7 @@ async function appendEvent(type, data, shouldRender = true) {
 }
 
 /* ==========================================================================
- * SINCRONIZZAZIONE CON GOOGLE APPS SCRIPT (POST text/plain + redirect CORS)
+ * SINCRONIZZAZIONE CON GOOGLE APPS SCRIPT
  * ========================================================================== */
 function handleSyncButtonTap() {
   if (isSyncing) return;
@@ -596,7 +593,6 @@ async function executeCloudSync(endpoint) {
   isSyncing = true;
   render();
 
-  // Istantanea degli ID già presenti localmente prima della sincronizzazione
   const localBeforeIds = new Set(eventLog.map((e) => e.id));
   const linesToSend = eventLog.map((e) => e.raw || serializeEventLine(e)).join("\n");
 
@@ -607,8 +603,6 @@ async function executeCloudSync(endpoint) {
   });
 
   try {
-    // Content-Type: text/plain;charset=utf-8 evita il preflight OPTIONS su Google Apps Script
-    // e redirect: "follow" segue automaticamente il 302 verso script.googleusercontent.com
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 30000);
 
@@ -652,14 +646,12 @@ async function executeCloudSync(endpoint) {
 
     const mergedEvents = parseJsonLogText(resultObj.log);
 
-    // Paracadute di sicurezza: se avevamo eventi locali e il server per errore restituisse 0 righe, blocca la sovrascrittura
     if (localBeforeIds.size > 0 && mergedEvents.length === 0) {
       throw new Error(
         "Il server ha restituito un registro vuoto nonostante avessi dati locali: sincronizzazione annullata per proteggere i tuoi dati."
       );
     }
 
-    // Per sicurezza ancora maggiore, uniamo localmente eventuali eventi creati durante l'attesa di rete
     const byId = new Map();
     for (const ev of mergedEvents) byId.set(ev.id, ev);
     for (const localEv of eventLog) {
@@ -667,7 +659,6 @@ async function executeCloudSync(endpoint) {
     }
     const finalEvents = [...byId.values()].sort(compareEvents);
 
-    // Calcolo righe scaricate (nuove per questo telefono) e caricate (nuove per il file remoto)
     let downloadedCount = 0;
     for (const ev of mergedEvents) {
       if (!localBeforeIds.has(ev.id)) downloadedCount += 1;
@@ -1197,7 +1188,6 @@ function rebuildState(events) {
     const fromId = resolvePlayerId(pay.fromId);
     const toId = resolvePlayerId(pay.toId);
     const amount = pay.cents;
-    // Se due giocatori sono stati fusi tra loro, eventuali vecchi passaggi interni si elidono
     if (!fromId || !toId || fromId === toId || amount <= 0) continue;
 
     historicalBalances[fromId] = (historicalBalances[fromId] || 0) + amount;
@@ -1406,7 +1396,7 @@ function getBriscolaSlotDisplay(slotValue, fallbackText = "") {
 }
 
 /* ==========================================================================
- * STATO UI LOCALE DI GIOCO, SPLID, NAVIGAZIONE E POPUP
+ * STATO UI LOCALE DI GIOCO, TENDA MENU, NAVIGAZIONE E POPUP
  * ========================================================================== */
 let currentGame = "briscola";
 let currentScreen = "game";
@@ -1682,8 +1672,25 @@ window.addEventListener("popstate", () => {
 });
 
 /* ==========================================================================
- * APPLICAZIONE FONT A TUTTA L'APP E SFONDO AL TAVOLO DEL GIOCO SELEZIONATO
+ * COORDINATE DINAMICHE TENDA E APPLICAZIONE TEMA GRAFICO
  * ========================================================================== */
+function updateCurtainGeometry() {
+  const appEl = document.getElementById("app");
+  const topBar = document.getElementById("top-bar");
+  const bottomBar = document.getElementById("bottom-bar");
+  if (!appEl || !topBar || !bottomBar) return;
+
+  // La tenda scende subito da sotto la barra dei 4 bottoni in alto
+  const topPx = topBar.offsetTop + topBar.offsetHeight;
+  // Quando siamo in Gestione/Statistiche/Splid, la tenda si ferma esattamente sopra la Barra dei giochi
+  const partialBottomPx = Math.max(3, appEl.clientHeight - bottomBar.offsetTop + 2);
+
+  appEl.style.setProperty("--curtain-top", `${topPx}px`);
+  appEl.style.setProperty("--curtain-bottom-partial", `${partialBottomPx}px`);
+}
+
+window.addEventListener("resize", updateCurtainGeometry);
+
 function applyVisualPrefs(mainEl) {
   const fontOpt = FONT_OPTIONS.find((f) => f.id === gamePrefs.appFontId) || FONT_OPTIONS[0];
   document.documentElement.style.setProperty("--app-font", fontOpt.cssVar);
@@ -1694,8 +1701,7 @@ function applyVisualPrefs(mainEl) {
   mainEl.classList.remove("bg-pat-custom-photo", "dark-game-bg");
   mainEl.style.backgroundImage = "";
 
-  if (currentScreen !== "game") return;
-
+  // Il tavolo da gioco in #main-area mantiene SEMPRE il proprio sfondo (visibile mentre la tenda scende o risale!)
   const pref = gamePrefs[currentGame] || gamePrefs.briscola;
   if (pref.bgId === "custom" && pref.customPhoto) {
     mainEl.classList.add("bg-pat-custom-photo", "dark-game-bg");
@@ -2651,14 +2657,13 @@ function createBackToGestioneButton() {
 }
 
 /* ==========================================================================
- * RENDERING BARRE E SCHERMATE
+ * RENDERING BARRE, PARTITA SEMPRE SOTTOSTANTE E TENDA MENU ANIMATA
  * ========================================================================== */
 function renderTopAndBottomBars() {
   const btnGiocatori = document.getElementById("nav-giocatori");
   const btnGestione = document.getElementById("nav-gestione");
   const btnOpzioni = document.getElementById("nav-opzioni");
   const btnAction = document.getElementById("nav-action");
-  const bottomBar = document.getElementById("bottom-bar");
   const mainArea = document.getElementById("main-area");
 
   btnGiocatori.classList.toggle("active-screen", currentScreen === "giocatori");
@@ -2667,20 +2672,6 @@ function renderTopAndBottomBars() {
     currentScreen === "gestione" || currentScreen === "statistiche" || currentScreen === "splid"
   );
   btnOpzioni.classList.toggle("active-screen", currentScreen === "opzioni");
-
-  // Sfondi "grigio sporcato" per i 3 menu (verde per Giocatori, arancio per Gestione, giallo per Opzioni)
-  mainArea.classList.remove("tint-giocatori", "tint-gestione", "tint-opzioni");
-  if (currentScreen === "giocatori") {
-    mainArea.classList.add("tint-giocatori");
-  } else if (
-    currentScreen === "gestione" ||
-    currentScreen === "statistiche" ||
-    currentScreen === "splid"
-  ) {
-    mainArea.classList.add("tint-gestione");
-  } else if (currentScreen === "opzioni") {
-    mainArea.classList.add("tint-opzioni");
-  }
 
   applyVisualPrefs(mainArea);
 
@@ -2702,11 +2693,6 @@ function renderTopAndBottomBars() {
       btnAction.classList.add("action-start");
     }
   }
-
-  bottomBar.classList.toggle(
-    "hidden",
-    currentScreen === "giocatori" || currentScreen === "opzioni"
-  );
 
   document
     .getElementById("tab-briscola")
@@ -2915,7 +2901,6 @@ function renderBriscolaGameScreen(container) {
   const bottomHalf = document.createElement("div");
   bottomHalf.className = "briscola-bottom-half";
 
-  // Contenitore elastico che centra verticalmente "Chi ha chiamato chi?" tra la tabella e le 5 carte
   const promptSpacer = document.createElement("div");
   promptSpacer.className = "briscola-prompt-spacer";
   const promptEl = document.createElement("div");
@@ -3591,7 +3576,7 @@ function renderStatisticheScreen(container) {
 }
 
 /* ==========================================================================
- * MENU "OPZIONI" (Sfondo tavolo - <gioco>, Font app, Sincronizza in basso)
+ * MENU "OPZIONI"
  * ========================================================================== */
 function buildGameBackgroundBox(gameKey, sectionLabel) {
   const pref = gamePrefs[gameKey];
@@ -3974,30 +3959,67 @@ function renderSplidScreen(container) {
   container.appendChild(wrap);
 }
 
+/* ==========================================================================
+ * RENDER PRINCIPALE: TAVOLO SEMPRE VIVO SOTTO + TENDA MENU ANIMATA SOPRA
+ * ========================================================================== */
 function render() {
   if (!appState) return;
   renderTopAndBottomBars();
 
+  // 1) Disegna sempre il tavolo della partita selezionata sotto
   const main = document.getElementById("main-area");
   main.innerHTML = "";
+  if (currentGame === "briscola") {
+    renderBriscolaGameScreen(main);
+  } else {
+    renderCavalliGameScreen(main);
+  }
+
+  // 2) Calcola le quote esatte di partenza e arresto della tenda
+  updateCurtainGeometry();
+
+  // 3) Gestisce apertura, colore, lunghezza e risalita della tenda (#menu-curtain)
+  const curtain = document.getElementById("menu-curtain");
+  if (!curtain) return;
+
+  if (currentScreen === "game") {
+    // IMPORTANTE: non svuotiamo curtain.innerHTML e non togliamo la tinta mentre risale,
+    // così l'utente vede scorrere via dal basso verso l'alto la vera pagina del menu!
+    curtain.classList.remove("open");
+    curtain.setAttribute("aria-hidden", "true");
+    return;
+  }
+
+  curtain.innerHTML = "";
+  curtain.classList.remove(
+    "tint-giocatori",
+    "tint-gestione",
+    "tint-opzioni",
+    "reach-full",
+    "reach-partial"
+  );
 
   if (currentScreen === "giocatori") {
-    renderGiocatoriScreen(main);
-  } else if (currentScreen === "gestione") {
-    renderGestioneScreen(main);
-  } else if (currentScreen === "statistiche") {
-    renderStatisticheScreen(main);
-  } else if (currentScreen === "splid") {
-    renderSplidScreen(main);
+    curtain.classList.add("tint-giocatori", "reach-full");
+    renderGiocatoriScreen(curtain);
   } else if (currentScreen === "opzioni") {
-    renderOpzioniScreen(main);
-  } else {
-    if (currentGame === "briscola") {
-      renderBriscolaGameScreen(main);
-    } else {
-      renderCavalliGameScreen(main);
-    }
+    curtain.classList.add("tint-opzioni", "reach-full");
+    renderOpzioniScreen(curtain);
+  } else if (currentScreen === "gestione") {
+    curtain.classList.add("tint-gestione", "reach-partial");
+    renderGestioneScreen(curtain);
+  } else if (currentScreen === "statistiche") {
+    curtain.classList.add("tint-gestione", "reach-partial");
+    renderStatisticheScreen(curtain);
+  } else if (currentScreen === "splid") {
+    curtain.classList.add("tint-gestione", "reach-partial");
+    renderSplidScreen(curtain);
   }
+
+  curtain.setAttribute("aria-hidden", "false");
+  // Forza il ricalcolo layout nel caso fosse il primissimo frame, poi abbassa la tenda
+  void curtain.offsetHeight;
+  curtain.classList.add("open");
 }
 
 /* ==========================================================================
@@ -4107,6 +4129,7 @@ async function initApp() {
     appState = rebuildState(eventLog);
     armBackGuard();
     render();
+    requestAnimationFrame(updateCurtainGeometry);
     registerServiceWorker();
   } catch (fatalErr) {
     const main = document.getElementById("main-area");

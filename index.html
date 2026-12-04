@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/svg+xml" href="./icon.svg">
   <link rel="apple-touch-icon" href="./icon.svg">
-  <link rel="stylesheet" href="./style.css?v=150">
+  <link rel="stylesheet" href="./style.css?v=161">
 </head>
 <body>
   <div id="app" class="app-window">
@@ -28,14 +28,14 @@
       <button type="button" id="nav-action" class="menu-btn menu-btn-right">Inizia</button>
     </header>
 
-    <!-- Area centrale scorrevole -->
+    <!-- Area centrale della PARTITA (resta sempre viva sotto la tenda) -->
     <main id="main-area" class="main-area">
       <div id="boot-diagnostic" style="padding:16px;font-size:13px;color:#333;">
         Caricamento applicazione in corso...
       </div>
     </main>
 
-    <!-- Barra dei giochi (in basso, scompare in Giocatori e in Opzioni) -->
+    <!-- Barra dei giochi in basso (coperta dalla tenda lunga in Giocatori/Opzioni, scoperta in Gestione) -->
     <footer id="bottom-bar" class="bottom-bar" role="navigation" aria-label="Barra dei giochi">
       <button type="button" id="tab-briscola" class="game-tab-btn active">
         <div class="game-tab-art" id="art-briscola"></div>
@@ -46,6 +46,9 @@
         <span class="game-tab-label">Cavalli</span>
       </button>
     </footer>
+
+    <!-- Tenda a scorrimento per le schermate di menu (Giocatori, Gestione, Opzioni, Statistiche, Splid) -->
+    <section id="menu-curtain" class="menu-curtain" aria-hidden="true"></section>
 
     <!-- Messaggio flash -->
     <div id="flash-msg" class="flash-msg" aria-live="polite"></div>
@@ -104,7 +107,7 @@
     })();
   </script>
 
-  <script src="./cards.js?v=150"></script>
-  <script src="./app.js?v=150"></script>
+  <script src="./cards.js?v=161"></script>
+  <script src="./app.js?v=161"></script>
 </body>
 </html>
