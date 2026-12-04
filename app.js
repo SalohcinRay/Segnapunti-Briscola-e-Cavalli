@@ -1,20 +1,17 @@
 /* ==========================================================================
- * CONFIGURAZIONE SINCRONIZZAZIONE GOOGLE DRIVE (usata nella Tappa 6)
+ * CONFIGURAZIONE SINCRONIZZAZIONE CLOUD (INCOLLA QUI L'URL DELL'APPS SCRIPT)
  * ========================================================================== */
 const LINK_DRIVE = "https://drive.google.com/file/d/1ZO2dbXD0XsHATb-fyNOu2vpH0QoVIBTy/view?usp=sharing";
-const URL_APPS_SCRIPT = "";
+const URL_APPS_SCRIPT = "https://script.google.com/macros/s/AKfycbwlP8ZvTcS-s_Y7JevrD_RKL2zGR6XHqXHkDGQvEqFqaRK4c5eYiWUooLAQSOPBRuJQRQ/exec";
 
 /* ==========================================================================
- * VERSIONE APP E ATTIVAZIONE PROGRESSIVA TAPPE
+ * VERSIONE APP E COSTANTI GLOBALI
  * ========================================================================== */
-const APP_VERSION = "1.5.0 (Tappa 5)";
+const APP_VERSION = "1.6.0";
 const SCHEMA_VERSION = 1;
-
-// Durata popup e messaggi flash ridotta a 3/4 (1500 ms)
 const POPUP_DURATION_MS = 1500;
 
 const FEATURES = {
-  // Controllo saldo storico Splid su "Elimina" attivo dalla Tappa 5
   splidBalanceCheckEnabled: true
 };
 
@@ -272,11 +269,6 @@ function computeCavalliHandDeltas(betCents, choicesMap, winningSuit) {
   return deltas;
 }
 
-/**
- * Algoritmo greedy per Splid ("Spartisci bottino"):
- * il maggior debitore paga il maggior creditore e così via, minimizzando i trasferimenti.
- * balancesMap: { [playerId]: cents } (positivo = credito, negativo = debito).
- */
 function computeGreedySettlements(balancesMap) {
   const debtors = [];
   const creditors = [];
@@ -341,7 +333,7 @@ function ensureCavalliSquareColors(sessionId, playerIds) {
 }
 
 /* ==========================================================================
- * INDEXEDDB: LOG APPEND-ONLY, METADATI DISPOSITIVO, PREFERENZE LOCALI
+ * INDEXEDDB: LOG APPEND-ONLY, METADATI DISPOSITIVO, PREFERENZE E SYNC CLOUD
  * ========================================================================== */
 const DB_NAME = "segnapunti_amici_db";
 const DB_VERSION = 1;
@@ -352,6 +344,7 @@ let localSeq = 0;
 let eventLog = [];
 let appState = null;
 let storagePersisted = false;
+let isSyncing = false;
 
 function openDatabase() {
   return new Promise((resolve, reject) => {
@@ -441,25 +434,88 @@ async function saveGlobalFontPref(fontId) {
 }
 
 function compareEvents(a, b) {
-  if (a.ts !== b.ts) return a.ts < b.ts ? -1 : 1;
-  if (a.dev !== b.dev) return a.dev < b.dev ? -1 : 1;
+  const ta = String(a.ts || "");
+  const tb = String(b.ts || "");
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  const da = String(a.dev || "");
+  const db = String(b.dev || "");
+  if (da !== db) return da < db ? -1 : 1;
   const sa = Number(a.seq) || 0;
   const sb = Number(b.seq) || 0;
   if (sa !== sb) return sa - sb;
-  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  const ia = String(a.id || "");
+  const ib = String(b.id || "");
+  if (ia !== ib) return ia < ib ? -1 : 1;
   return 0;
 }
 
 function serializeEventLine(ev) {
   return JSON.stringify({
-    v: ev.v,
+    v: ev.v || SCHEMA_VERSION,
     id: ev.id,
-    dev: ev.dev,
-    ts: ev.ts,
-    seq: ev.seq,
+    dev: ev.dev || "",
+    ts: ev.ts || "",
+    seq: Number(ev.seq) || 0,
     type: ev.type,
-    data: ev.data
+    data: ev.data || {}
   });
+}
+
+function parseJsonLogText(rawText) {
+  const byId = new Map();
+  const lines = String(rawText || "").split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const obj = JSON.parse(trimmed);
+      if (obj && typeof obj === "object" && obj.id && obj.type) {
+        const normalized = {
+          v: Number(obj.v) || SCHEMA_VERSION,
+          id: String(obj.id),
+          dev: String(obj.dev || ""),
+          ts: String(obj.ts || ""),
+          seq: Number(obj.seq) || 0,
+          type: String(obj.type),
+          data: obj.data && typeof obj.data === "object" ? obj.data : {}
+        };
+        normalized.raw = serializeEventLine(normalized);
+        byId.set(normalized.id, normalized);
+      }
+    } catch (_) {
+      // Ignora eventuali righe non JSON presenti in un file sporco/iniziale
+    }
+  }
+  const list = [...byId.values()];
+  list.sort(compareEvents);
+  return list;
+}
+
+async function replaceAllEventsAtomically(newEventsList) {
+  const sorted = [...newEventsList].sort(compareEvents);
+
+  // Aggiorna il progressivo locale se nel log unificato ci sono eventi di questo stesso dispositivo
+  const maxOwnSeq = sorted
+    .filter((e) => e.dev === deviceId)
+    .reduce((acc, e) => Math.max(acc, Number(e.seq) || 0), localSeq);
+  localSeq = maxOwnSeq;
+
+  if (dbInstance) {
+    await new Promise((resolve, reject) => {
+      const tx = dbInstance.transaction(["events", "meta"], "readwrite");
+      const evStore = tx.objectStore("events");
+      evStore.clear();
+      for (const ev of sorted) {
+        evStore.put(ev);
+      }
+      tx.objectStore("meta").put({ key: "localSeq", value: localSeq });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  eventLog = sorted;
+  appState = rebuildState(eventLog);
 }
 
 async function appendEvents(items, shouldRender = true) {
@@ -504,6 +560,149 @@ async function appendEvents(items, shouldRender = true) {
 
 async function appendEvent(type, data, shouldRender = true) {
   return appendEvents([{ type, data }], shouldRender);
+}
+
+/* ==========================================================================
+ * SINCRONIZZAZIONE CON GOOGLE APPS SCRIPT (POST text/plain + redirect CORS)
+ * ========================================================================== */
+function handleSyncButtonTap() {
+  if (isSyncing) return;
+
+  const endpoint = String(URL_APPS_SCRIPT || "").trim();
+  if (!endpoint) {
+    showInfoPopup(
+      "Indirizzo mancante",
+      "Non è ancora stato configurato URL_APPS_SCRIPT in cima al file app.js. Nessun dato locale è stato toccato."
+    );
+    return;
+  }
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    showInfoPopup(
+      "Nessuna connessione",
+      "Il telefono risulta offline. Riprova quando hai campo: i dati sul telefono sono al sicuro."
+    );
+    return;
+  }
+
+  showConfirmPopup(
+    "Sincronizza dati",
+    "Vuoi sincronizzare adesso il registro partite e conti con il cloud condiviso?",
+    () => executeCloudSync(endpoint)
+  );
+}
+
+async function executeCloudSync(endpoint) {
+  isSyncing = true;
+  render();
+
+  // Istantanea degli ID già presenti localmente prima della sincronizzazione
+  const localBeforeIds = new Set(eventLog.map((e) => e.id));
+  const linesToSend = eventLog.map((e) => e.raw || serializeEventLine(e)).join("\n");
+
+  const payload = JSON.stringify({
+    driveLink: LINK_DRIVE,
+    deviceId,
+    lines: linesToSend
+  });
+
+  try {
+    // Content-Type: text/plain;charset=utf-8 evita il preflight OPTIONS su Google Apps Script
+    // e redirect: "follow" segue automaticamente il 302 verso script.googleusercontent.com
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
+
+    let resp;
+    try {
+      resp = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/plain;charset=utf-8"
+        },
+        body: payload,
+        redirect: "follow",
+        cache: "no-store",
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    if (!resp || !resp.ok) {
+      throw new Error(`Risposta server non valida (HTTP ${resp ? resp.status : "?"}).`);
+    }
+
+    const respText = await resp.text();
+    let resultObj = null;
+    try {
+      resultObj = JSON.parse(respText);
+    } catch (_) {
+      throw new Error(
+        "Lo script non ha risposto in formato JSON. Verifica che sia pubblicato con accesso «Chiunque»."
+      );
+    }
+
+    if (!resultObj || resultObj.ok !== true || typeof resultObj.log !== "string") {
+      throw new Error(
+        resultObj && resultObj.error
+          ? String(resultObj.error)
+          : "Errore restituito dallo script remoto."
+      );
+    }
+
+    const mergedEvents = parseJsonLogText(resultObj.log);
+
+    // Paracadute di sicurezza: se avevamo eventi locali e il server per errore restituisse 0 righe, blocca la sovrascrittura
+    if (localBeforeIds.size > 0 && mergedEvents.length === 0) {
+      throw new Error(
+        "Il server ha restituito un registro vuoto nonostante avessi dati locali: sincronizzazione annullata per proteggere i tuoi dati."
+      );
+    }
+
+    // Per sicurezza ancora maggiore, uniamo localmente eventuali eventi creati durante l'attesa di rete
+    const byId = new Map();
+    for (const ev of mergedEvents) byId.set(ev.id, ev);
+    for (const localEv of eventLog) {
+      if (!byId.has(localEv.id)) byId.set(localEv.id, localEv);
+    }
+    const finalEvents = [...byId.values()].sort(compareEvents);
+
+    // Calcolo righe scaricate (nuove per questo telefono) e caricate (nuove per il file remoto)
+    let downloadedCount = 0;
+    for (const ev of mergedEvents) {
+      if (!localBeforeIds.has(ev.id)) downloadedCount += 1;
+    }
+    const uploadedCount =
+      typeof resultObj.addedFromClient === "number"
+        ? resultObj.addedFromClient
+        : 0;
+
+    await replaceAllEventsAtomically(finalEvents);
+    sanitizeCavalliHandChoices();
+    if (!appState.briscola.inProgress) resetBriscolaSelection();
+
+    isSyncing = false;
+    render();
+
+    showInfoHtmlPopup(
+      "Sincronizzazione completata",
+      `<div style="line-height:1.5;">
+         <div><strong>Righe caricate sul cloud:</strong> ${uploadedCount}</div>
+         <div><strong>Nuove righe scaricate:</strong> ${downloadedCount}</div>
+         <div style="margin-top:6px;font-size:12px;color:#555;">Totale eventi sincronizzati: ${finalEvents.length}</div>
+       </div>`
+    );
+  } catch (err) {
+    isSyncing = false;
+    render();
+    const isAbort = err && err.name === "AbortError";
+    const friendlyMsg = isAbort
+      ? "Tempo scaduto (connessione troppo lenta). Nessun dato locale è andato perso."
+      : `Impossibile completare la sincronizzazione: ${
+          err && err.message ? err.message : "errore di rete"
+        }. Nessun dato locale è andato perso.`;
+    showInfoPopup("Sincronizzazione non riuscita", friendlyMsg);
+  }
 }
 
 /* ==========================================================================
@@ -686,7 +885,6 @@ function rebuildState(events) {
     cavalli.sessionBalances = balances;
   }
 
-  // SPLID: raccolta eventi grezzi per ricostruzione post-fusione precisa
   const rawSplidPayments = [];
   let lastSessionInitialPlayers = [];
 
@@ -950,7 +1148,6 @@ function rebuildState(events) {
     }
   }
 
-  // Calcolo partita corrente Briscola
   if (briscola.currentMatchId && briscolaMatchesById.has(briscola.currentMatchId)) {
     const curRec = briscolaMatchesById.get(briscola.currentMatchId);
     const evalCur = evaluateBriscolaMatchRecord(curRec, voidedEventIds, resolvePlayerId);
@@ -961,9 +1158,7 @@ function rebuildState(events) {
     briscola.inProgress = evalCur.inProgress;
   }
 
-  // =========================================================================
-  // RICOSTRUZIONE COMPLETA SPLID (ULTIMA SESSIONE E STORICO CUMULATIVO)
-  // =========================================================================
+  // SPLID
   const lastSessionId = cavalli.currentSessionId;
   const historicalBalances = {};
   const lastSessionBalances = {};
@@ -984,7 +1179,6 @@ function rebuildState(events) {
     }
   }
 
-  // 1) Somma tutte le mani valide di Cavalli
   for (const ch of allValidCavalliHands) {
     for (const [rawPid, rawCents] of Object.entries(ch.deltas || {})) {
       const pid = resolvePlayerId(rawPid);
@@ -997,21 +1191,18 @@ function rebuildState(events) {
     }
   }
 
-  // 2) Somma i pagamenti Splid non stornati
   const activeSplidPayments = [];
   for (const pay of rawSplidPayments) {
     if (voidedEventIds.has(pay.eventId)) continue;
     const fromId = resolvePlayerId(pay.fromId);
     const toId = resolvePlayerId(pay.toId);
     const amount = pay.cents;
-    if (!fromId || !toId || amount <= 0) continue;
+    // Se due giocatori sono stati fusi tra loro, eventuali vecchi passaggi interni si elidono
+    if (!fromId || !toId || fromId === toId || amount <= 0) continue;
 
-    // Chi paga riduce il proprio debito (+amount); chi riceve riduce il proprio credito (-amount)
     historicalBalances[fromId] = (historicalBalances[fromId] || 0) + amount;
     historicalBalances[toId] = (historicalBalances[toId] || 0) - amount;
 
-    // I pagamenti registrati in vista "Ultima" hanno sessionId === lastSessionId e riducono sia Ultima sia Storico;
-    // quelli registrati in vista "Storico" hanno sessionId === null e riducono solo lo Storico.
     if (lastSessionId && pay.sessionId === lastSessionId) {
       lastSessionBalances[fromId] = (lastSessionBalances[fromId] || 0) + amount;
       lastSessionBalances[toId] = (lastSessionBalances[toId] || 0) - amount;
@@ -1034,9 +1225,7 @@ function rebuildState(events) {
     payments: activeSplidPayments
   };
 
-  // =========================================================================
-  // STATISTICHE BRISCOLA A 5 E CAVALLI
-  // =========================================================================
+  // STATISTICHE BRISCOLA A 5
   const briscolaStatsMap = new Map();
   function getOrCreateBriscolaStat(pid) {
     let st = briscolaStatsMap.get(pid);
@@ -1122,6 +1311,7 @@ function rebuildState(events) {
     }
   }
 
+  // STATISTICHE CAVALLI
   const cavalliStatsMap = new Map();
   function getOrCreateCavalliStat(pid) {
     let st = cavalliStatsMap.get(pid);
@@ -1224,8 +1414,7 @@ let currentScreen = "game";
 let briscolaStatsSort = "points_desc";
 let cavalliStatsSort = "euros_desc";
 
-// Stato UI di Splid
-let splidViewMode = "ultima"; // 'ultima' | 'storico'
+let splidViewMode = "ultima";
 let splidShowProposals = false;
 
 const selectedPlayerIds = new Set();
@@ -1521,7 +1710,7 @@ function applyVisualPrefs(mainEl) {
 }
 
 /* ==========================================================================
- * LOGICA MENU "GIOCATORI" (con controllo saldo storico Splid su Elimina)
+ * LOGICA MENU "GIOCATORI"
  * ========================================================================== */
 function openAddPlayerDialog() {
   showInputPopup({
@@ -1598,7 +1787,6 @@ function openDeletePlayersFlow() {
   if (selectedPlayerIds.size < 1 || isAnyGameInProgress()) return;
   const ids = [...selectedPlayerIds];
 
-  // Controllo saldo storico in Splid: consentito solo se saldo = 0
   if (FEATURES.splidBalanceCheckEnabled) {
     const nonZero = ids
       .map((id) => ({
@@ -2258,11 +2446,9 @@ function handleCavalliUndoLastHand() {
 }
 
 /* ==========================================================================
- * LOGICA SPLID (REGISTRO CONTI, SPARTISCI BOTTINO, PAGAMENTI E STORNI)
+ * LOGICA SPLID
  * ========================================================================== */
 function openSplidManualPaymentDialog() {
-  // Giocatori selezionabili: in vista "Ultima" i partecipanti all'ultima sessione (o attivi se vuota);
-  // in vista "Storico" tutti i giocatori coinvolti nei conti + gli attivi in anagrafica.
   const candidateIds = new Set();
   if (splidViewMode === "ultima" && appState.splid.lastSessionId) {
     for (const pid of Object.keys(appState.splid.lastSessionBalances)) {
@@ -2290,7 +2476,6 @@ function openSplidManualPaymentDialog() {
     return;
   }
 
-  // Pre-seleziona automaticamente il maggior debitore come "Chi paga" e il maggior creditore come "Chi riceve"
   const activeBalances =
     splidViewMode === "ultima"
       ? appState.splid.lastSessionBalances
@@ -2320,7 +2505,6 @@ function openSplidManualPaymentDialog() {
   scopeNote.textContent = modeScopeText;
   body.appendChild(scopeNote);
 
-  // Campo 1: Chi paga
   const grpFrom = document.createElement("div");
   grpFrom.className = "modal-field-group";
   grpFrom.innerHTML = `<label class="modal-field-label">Chi paga:</label>`;
@@ -2337,7 +2521,6 @@ function openSplidManualPaymentDialog() {
   grpFrom.appendChild(selFrom);
   body.appendChild(grpFrom);
 
-  // Campo 2: Chi riceve
   const grpTo = document.createElement("div");
   grpTo.className = "modal-field-group";
   grpTo.innerHTML = `<label class="modal-field-label">Chi riceve:</label>`;
@@ -2354,7 +2537,6 @@ function openSplidManualPaymentDialog() {
   grpTo.appendChild(selTo);
   body.appendChild(grpTo);
 
-  // Campo 3: Importo in €
   const grpAmt = document.createElement("div");
   grpAmt.className = "modal-field-group";
   grpAmt.innerHTML = `<label class="modal-field-label">Importo (€):</label>`;
@@ -2486,17 +2668,18 @@ function renderTopAndBottomBars() {
   );
   btnOpzioni.classList.toggle("active-screen", currentScreen === "opzioni");
 
-  mainArea.classList.remove("frame-giocatori", "frame-gestione", "frame-opzioni");
+  // Sfondi "grigio sporcato" per i 3 menu (verde per Giocatori, arancio per Gestione, giallo per Opzioni)
+  mainArea.classList.remove("tint-giocatori", "tint-gestione", "tint-opzioni");
   if (currentScreen === "giocatori") {
-    mainArea.classList.add("frame-giocatori");
+    mainArea.classList.add("tint-giocatori");
   } else if (
     currentScreen === "gestione" ||
     currentScreen === "statistiche" ||
     currentScreen === "splid"
   ) {
-    mainArea.classList.add("frame-gestione");
+    mainArea.classList.add("tint-gestione");
   } else if (currentScreen === "opzioni") {
-    mainArea.classList.add("frame-opzioni");
+    mainArea.classList.add("tint-opzioni");
   }
 
   applyVisualPrefs(mainArea);
@@ -2732,10 +2915,17 @@ function renderBriscolaGameScreen(container) {
   const bottomHalf = document.createElement("div");
   bottomHalf.className = "briscola-bottom-half";
 
+  // Contenitore elastico che centra verticalmente "Chi ha chiamato chi?" tra la tabella e le 5 carte
+  const promptSpacer = document.createElement("div");
+  promptSpacer.className = "briscola-prompt-spacer";
   const promptEl = document.createElement("div");
   promptEl.className = "briscola-prompt-center game-free-text";
   promptEl.textContent = "Chi ha chiamato chi?";
-  bottomHalf.appendChild(promptEl);
+  promptSpacer.appendChild(promptEl);
+  bottomHalf.appendChild(promptSpacer);
+
+  const controlsStack = document.createElement("div");
+  controlsStack.className = "briscola-controls-stack";
 
   const cardsRow = document.createElement("div");
   cardsRow.className = "cards-5-row";
@@ -2765,7 +2955,7 @@ function renderBriscolaGameScreen(container) {
     }
     cardsRow.appendChild(slotDiv);
   }
-  bottomHalf.appendChild(cardsRow);
+  controlsStack.appendChild(cardsRow);
 
   const annullaRow = document.createElement("div");
   annullaRow.className = "annulla-reserved-row";
@@ -2779,7 +2969,7 @@ function renderBriscolaGameScreen(container) {
     render();
   };
   annullaRow.appendChild(annullaBtn);
-  bottomHalf.appendChild(annullaRow);
+  controlsStack.appendChild(annullaRow);
 
   const outcomeGrid = document.createElement("div");
   outcomeGrid.className = "outcome-grid";
@@ -2800,7 +2990,8 @@ function renderBriscolaGameScreen(container) {
     btn.onclick = () => handleBriscolaOutcomeTap(o.code);
     outcomeGrid.appendChild(btn);
   }
-  bottomHalf.appendChild(outcomeGrid);
+  controlsStack.appendChild(outcomeGrid);
+  bottomHalf.appendChild(controlsStack);
 
   const bottomStrip = document.createElement("div");
   bottomStrip.className = "game-bottom-strip";
@@ -3502,13 +3693,9 @@ function renderOpzioniScreen(container) {
 
   wrap.appendChild(createMenuHeaderBar("Opzioni"));
 
-  // 1) Sfondo tavolo - Briscola a 5
   wrap.appendChild(buildGameBackgroundBox("briscola", "Sfondo tavolo - Briscola a 5"));
-
-  // 2) Sfondo tavolo - Cavalli
   wrap.appendChild(buildGameBackgroundBox("cavalli", "Sfondo tavolo - Cavalli"));
 
-  // 3) Carattere (Font) per tutta l'app
   const fontBox = document.createElement("div");
   fontBox.className = "w2k-box";
 
@@ -3535,24 +3722,19 @@ function renderOpzioniScreen(container) {
   fontBox.appendChild(fontGrid);
   wrap.appendChild(fontBox);
 
-  // 4) Bottone "Sincronizza" in basso nella schermata + versione piccola
   const bottomBlock = document.createElement("div");
   bottomBlock.className = "opzioni-bottom-block";
 
   const syncBtn = document.createElement("button");
   syncBtn.type = "button";
   syncBtn.className = "w2k-btn sync-btn-main";
-  syncBtn.textContent = "Sincronizza";
-  syncBtn.onclick = () => {
-    showInfoPopup(
-      "Sincronizzazione Google Drive",
-      "Il collegamento con Google Apps Script e Google Drive verrà attivato nella Tappa 6."
-    );
-  };
+  syncBtn.disabled = isSyncing;
+  syncBtn.textContent = isSyncing ? "Sincronizzazione in corso…" : "Sincronizza";
+  syncBtn.onclick = handleSyncButtonTap;
 
   const ver = document.createElement("div");
   ver.className = "version-note";
-  ver.textContent = `Versione: ${APP_VERSION} — Eventi locali: ${eventLog.length}`;
+  ver.textContent = `v${APP_VERSION} • Eventi: ${eventLog.length}`;
 
   bottomBlock.append(syncBtn, ver);
   wrap.appendChild(bottomBlock);
@@ -3561,14 +3743,13 @@ function renderOpzioniScreen(container) {
 }
 
 /* ==========================================================================
- * SCHERMATA "SPLID" COMPLETA (REGISTRO CONTI CAVALLI)
+ * SCHERMATA "SPLID" COMPLETA
  * ========================================================================== */
 function renderSplidScreen(container) {
   const wrap = document.createElement("div");
   wrap.className = "menu-screen";
   wrap.style.height = "100%";
 
-  // Bottone in alto a destra: "Storico" quando siamo in "Ultima", e viceversa
   const modeToggleBtn = document.createElement("button");
   modeToggleBtn.type = "button";
   modeToggleBtn.className = "w2k-btn splid-mode-btn";
@@ -3611,7 +3792,6 @@ function renderSplidScreen(container) {
   const scrollArea = document.createElement("div");
   scrollArea.className = "splid-scroll-area";
 
-  // 1) Elenco saldi giocatori (crediti in verde con "+", debiti in rosso con "−")
   const balBox = document.createElement("div");
   balBox.className = "splid-balances-box";
 
@@ -3642,7 +3822,6 @@ function renderSplidScreen(container) {
   }
   scrollArea.appendChild(balBox);
 
-  // 2) Bottoni "Spartisci bottino" e "Registra pagamento"
   const actionsRow = document.createElement("div");
   actionsRow.className = "splid-actions-row";
 
@@ -3664,7 +3843,6 @@ function renderSplidScreen(container) {
   actionsRow.append(splitBtn, regPayBtn);
   scrollArea.appendChild(actionsRow);
 
-  // 3) Proposte greedy "Spartisci bottino" con bottone "Segna come pagato"
   if (splidShowProposals) {
     const propBox = document.createElement("div");
     propBox.className = "w2k-box";
@@ -3721,7 +3899,6 @@ function renderSplidScreen(container) {
     scrollArea.appendChild(propBox);
   }
 
-  // 4) Elenco dei pagamenti registrati nella vista corrente, ciascuno annullabile con conferma
   const visiblePayments = (appState.splid.payments || [])
     .filter((p) => {
       if (splidViewMode === "ultima") {
