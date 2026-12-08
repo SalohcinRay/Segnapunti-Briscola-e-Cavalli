@@ -1190,14 +1190,14 @@ input, textarea, select {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   padding: 6px 6px 0 6px;
   gap: 0;
 }
 
+/* flex: 1 1 0 obbliga il riquadro bianco dei punteggi a occupare TUTTO lo spazio verticale libero anche a tabella vuota */
 .briscola-top-half {
-  flex: 1 1 44%;
-  min-height: 84px;
+  flex: 1 1 0;
+  min-height: 96px;
   overflow-y: auto;
   background-color: #ffffff;
   border-top: 1.5px solid var(--w2k-dark);
@@ -1249,26 +1249,26 @@ input, textarea, select {
 }
 
 .briscola-bottom-half {
-  flex: 1 1 56%;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   padding: 0 2px 5px 2px;
 }
 
+/* Fascia compatta da 28px tra tabella e carte, con scritta centrata al millimetro */
 .briscola-prompt-spacer {
-  flex: 1 1 auto;
-  min-height: 28px;
+  flex: 0 0 auto;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 0;
 }
 
 .briscola-prompt-center {
   text-align: center;
-  font-size: 17.5px;
+  font-size: 17px;
   font-weight: 800;
-  line-height: 1.15;
+  line-height: 1;
   margin: 0;
 }
 
@@ -1806,4 +1806,282 @@ input, textarea, select {
 
 .modal-actions .w2k-btn {
   min-width: 72px;
+}
+
+/* ==========================================================================
+ * SCHERMATA "TUTTE LE PARTITE" E POPUP DI MODIFICA MANO
+ * ========================================================================== */
+.history-session-card {
+  background-color: #ffffff;
+  border-top: 1.5px solid var(--w2k-light);
+  border-left: 1.5px solid var(--w2k-light);
+  border-right: 1.5px solid var(--w2k-dark);
+  border-bottom: 1.5px solid var(--w2k-dark);
+  border-radius: 3px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.history-session-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  background: linear-gradient(90deg, #0a246a 0%, #3a6ea5 100%);
+  color: #ffffff;
+  font-size: 13.5px;
+}
+
+.history-session-date {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.92;
+  margin-left: 4px;
+}
+
+.history-session-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  background-color: rgba(255, 255, 255, 0.2);
+  padding: 2px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.history-hands-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.history-hand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border-bottom: 1px solid #e4e4e4;
+  background-color: #ffffff;
+}
+
+.history-hand-row:nth-child(even) {
+  background-color: #faf9f5;
+}
+
+.history-hand-row:last-child {
+  border-bottom: 0;
+}
+
+.history-hand-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.history-hand-top {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.history-hand-num {
+  font-weight: 800;
+  color: #0a246a;
+}
+
+.history-hand-main {
+  color: #111111;
+}
+
+.history-hand-time {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--w2k-muted);
+}
+
+.history-hand-sub {
+  font-size: 11.5px;
+  line-height: 1.28;
+  color: #333333;
+  word-break: break-word;
+}
+
+.history-hand-sub.pos {
+  color: var(--w2k-green);
+  font-weight: 600;
+}
+
+.history-hand-sub.neg {
+  color: var(--w2k-red);
+}
+
+.history-hand-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.history-icon-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.history-icon-btn.edit-btn {
+  color: #0a246a;
+}
+
+.history-icon-btn.del-btn {
+  color: var(--w2k-red);
+}
+
+/* Finestra modale allargata e scorrevole per modifica mano */
+.modal-window.modal-window-wide {
+  max-width: 410px;
+  max-height: 88dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-window.modal-window-wide .modal-body {
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.edit-hand-dialog-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.edit-slots-details {
+  background-color: var(--w2k-surface);
+  border: 1px solid var(--w2k-shadow);
+  border-radius: 2px;
+  padding: 5px 7px;
+  margin-bottom: 4px;
+  font-size: 12.5px;
+}
+
+.edit-slots-details summary {
+  font-weight: 700;
+  cursor: pointer;
+  color: #0a246a;
+}
+
+.edit-slots-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.edit-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.edit-slot-lbl {
+  width: 48px;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.edit-cavalli-top-grid {
+  display: grid;
+  grid-template-columns: 105px 1fr;
+  gap: 8px;
+  align-items: end;
+}
+
+.edit-cavalli-players-box {
+  max-height: 215px;
+  overflow-y: auto;
+  background-color: #ffffff;
+  border-top: 1.5px solid var(--w2k-dark);
+  border-left: 1.5px solid var(--w2k-dark);
+  border-right: 1.5px solid var(--w2k-light);
+  border-bottom: 1.5px solid var(--w2k-light);
+}
+
+.edit-cavalli-player-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  border-bottom: 1px solid #e6e6e6;
+  font-size: 13px;
+}
+
+.edit-cavalli-player-row:last-child {
+  border-bottom: 0;
+}
+
+.edit-cavalli-player-row.row-win {
+  background-color: #eaf7ea;
+}
+
+.edit-cavalli-player-row.row-lose {
+  background-color: #fdf2f2;
+}
+
+.edit-cavalli-player-row.row-out {
+  background-color: #f4f4f4;
+  color: #777777;
+}
+
+.edit-cavalli-pname {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.edit-cavalli-pselect {
+  flex: 0 0 150px;
+  padding: 3px 5px;
+  font-size: 12.5px;
+}
+
+.edit-add-player-row {
+  margin-top: 2px;
+}
+
+.edit-add-player-row .w2k-select {
+  width: 100%;
+  font-size: 12.5px;
+}
+
+.edit-preview-box {
+  background-color: #ffffff;
+  border: 1px solid var(--w2k-shadow);
+  border-radius: 2px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  margin-top: 4px;
+}
+
+.edit-preview-line.pos {
+  color: var(--w2k-green);
+}
+
+.edit-preview-line.neg {
+  color: var(--w2k-red);
+  margin-top: 2px;
 }
